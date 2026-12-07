@@ -54,7 +54,7 @@ Where a `grimoire pdf` of this book goes:
 | Phase | Time | Where |
 | ----- | ---: | ----- |
 | reading and assembling the chapters | 5.7 s | Grimoire |
-| parsing the assembled book | 14.6 s | the `markdown` module |
+| parsing the chapters | 14.6 s | the `markdown` module |
 | laying out 727 pages | 15.2 s | the `markdown` module |
 | writing the file | 0.2 s | the `pdf` module |
 
@@ -69,17 +69,22 @@ a 21.5 s site. But the PDF is the floor, and it is why more jobs do not make
 `-j 1`, the extra workers competing with the one task that decides when the build
 ends.
 
-The parse is one call over the whole assembled book. It was one call per chapter
-until recently, with the block trees concatenated onto a single root - the same
-tree, and for a long time a much cheaper one, because `markdown.parse` handed the
-whole line list to a collector once per fenced block, quote, and list, so a
-book-sized document paid for that copy on every block. That was worth 2.25x at
-its worst and 1.14x as late as `+13`.
+The parse is one call per chapter, with every chapter's blocks hung off one
+document root for the layout. That keeps the `markdown` module's document caps
+(200,000 nodes, 4,194,304 characters) on a chapter rather than on the book; the
+layout's own cap, 500,000 nodes, is the one the whole book has to fit. Against
+a single parse of the assembled book, on the Jennifer manual (836 pages,
+Jennifer `0.28.0-dev+95`, one run each):
 
-The read-only borrow removed the copy, and the workaround came out with it. One
-call is what the code always wanted to be, and it lowers the peak as well: the
-spliced version held every chapter's blocks while a fresh chapter tree was being
-built beside them.
+| | One parse | One per chapter |
+| --- | ---: | ---: |
+| wall clock | 63.5 s | 35.7 s |
+| CPU time | 120.8 s | 50.0 s |
+| peak memory | 765 MB | 995 MB |
+| largest parse | 124,834 nodes | 9,063 nodes |
+
+The output is byte-identical. The peak is higher because every chapter's blocks
+are held while the next chapter's tree is built beside them.
 
 The PDF holds the whole book as one document, and is where a build reaches its
 memory high-water mark - 1.6 GB on a book this size, growing with it.
@@ -93,17 +98,13 @@ jennifer profile bin/grimoire pdf --src <your-book> --out /tmp/pdfout
 ## What these numbers do not include
 
 A benchmark file is a measurement of one commit against one interpreter, and both
-move. Two things about the code as it stands make a build faster or smaller than
-the tables say, and neither is measured here:
+move. One thing about the code as it stands makes a build faster than the tables
+say, and it is not measured here:
 
 **The build-time highlighter** writes its prompt test and its identifier scan out
 inside `render`, so a book with `[highlight]` on pays no helper call per character
 of a code block. How much that is worth depends on the interpreter's parameter
 borrow, which collects most of the same cost.
-
-**The PDF is parsed as one document** rather than a chapter at a time. The split
-between the first two rows of the phase table and the total disagree slightly for
-that reason, and peak memory is lower than the 1.6 GB shown.
 
 Re-run `scripts/bench.sh` when the figures matter to a decision: it is the only
 way to have numbers for the machine, the book and the interpreter in front of

@@ -60,6 +60,27 @@ func now() {
     return time.unixNanos(time.now()) // 1000;
 }
 
+# bookTree parses each chapter on its own and hangs the blocks off one root, the
+# way `pdfbook.parseBook` does, so the document caps bound a chapter, not the
+# corpus.
+func bookTree(texts as list of string) {
+    def blocks as list of doctree.Node;
+    def first as bool init true;
+    for (def text in $texts) {
+        def source as string init $text;
+        if (not $first) {
+            $source = PAGE_BREAK + "\n\n" + $text;
+        }
+        $first = false;
+        for (def block in markdown.parse($source).children) {
+            $blocks[] = $block;
+        }
+    }
+    def doc as doctree.Node init markdown.parse("");
+    $doc.children = $blocks;
+    return $doc;
+}
+
 # pad left-fills a number with zeros, so that string ordering is numeric ordering.
 func pad(n as int) {
     def out as string init convert.toString($n);
@@ -186,7 +207,8 @@ if (len($files) == 0) {
     exit 1;
 }
 
-# The whole book as one document, the way `pdfbook.combine` assembles it.
+# The whole book joined into one document, for its size. `pdfbook` parses it a
+# chapter at a time, as `bookTree` does, with a page break before each chapter.
 def book as string init strings.join($texts, "\n\n" + PAGE_BREAK + "\n\n");
 
 io.printf("mdcorpus\tfiles\t%d\n", len($files));
@@ -218,7 +240,7 @@ for (def rep in 1..$reps + 1) {
 
     if ($withPdf) {
         def at as int init now();
-        def tree as doctree.Node init markdown.parse($book);
+        def tree as doctree.Node init bookTree($texts);
         record("md", $rep, "pdfparse_us", now() - $at);
         def laid as int init now();
         def doc as pdf.Document init doctree.renderPdfDoc($tree, doctree.pdfDefaults());

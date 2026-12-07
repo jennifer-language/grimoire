@@ -3,8 +3,8 @@
 # pragma-jennifer-version: >=0.28.0
 
 /**
- * The printable build: the whole book as one paginated PDF, laid out by the
- * `markdown` module over `pdf`.
+ * The printable build: the whole book as one paginated PDF, each chapter parsed
+ * by the `markdown` module and the book laid out by `doctree` over `pdf`.
  *
  * The work here is turning a pile of independent pages into one document. Every
  * chapter owns a level-one heading, which would flatten the book into a list of
@@ -393,8 +393,8 @@ func headingLevel(line as string) {
 # handed the bytes for every picture in the book and falls back to the bracketed
 # alt text for anything it was not given. What the image needs from this pass is
 # the other thing - its target resolved from chapter-relative to book-relative,
-# since the whole book is parsed as one document and two chapters may each write
-# `images/plot.png` meaning two different files.
+# since the whole book is laid out as one document with one map of pictures, and
+# two chapters may each write `images/plot.png` meaning two different files.
 
 # An image: the alt text, the target, and an optional quoted title, each captured
 # so the span can be rebuilt around a different target.
@@ -491,7 +491,7 @@ export func printLine(line as string, dir as string) {
 
 # prepare demotes a chapter's headings by `by` levels, resolves its links for
 # paper and its image targets against `dir` - the chapter's own directory, since
-# the book is parsed as one document - and leaves everything else exactly as
+# the book is laid out as one document - and leaves everything else exactly as
 # written.
 #
 # "Exactly as written" is load-bearing: every line keeps its own indentation.
@@ -627,19 +627,30 @@ func excluded(c as config.Config, src as string) {
 }
 
 /**
+ * One piece of the printed book: the cover, a part heading, or a chapter, as the
+ * Markdown `render` parses on its own.
+ * @field src {string} the chapter's source path relative to `src`, "" for the
+ *     cover and a part heading
+ * @field text {string} the piece's Markdown, already prepared for print
+ */
+export def struct Piece {
+    src as string,
+    text as string
+};
+
+/**
  * Assemble the whole book for the PDF layout - a cover, then each part heading,
- * then each chapter - as one Markdown document.
+ * then each chapter - as a list of pieces, each parsed on its own by `render`.
  *
- * One document rather than a list of pieces, which is worth a sentence because
- * the alternative is a tempting optimisation that is not one: parsing each
- * chapter separately and concatenating the block trees. That only pays where
- * `markdown.parse` copies the whole line list into a collector once per fenced
- * block, quote and list - quadratic on a manual, where fences are everywhere -
- * and the read-only parameter borrow removes that copy, this collector included.
- * So the pieces are joined here and `render` makes one `markdown.parse` call.
+ * Parsing a piece at a time is what keeps a book inside `markdown.parse`'s
+ * document caps (200,000 nodes, 4,194,304 characters): they bound one chapter
+ * rather than the whole book. It also gives print the scope the site has:
+ * footnotes and link reference definitions resolve within the chapter that
+ * holds them, and a fence or HTML block left open at the end of a chapter does
+ * not swallow the next one.
  *
- * Each chapter opens with a blank line, which keeps the joins clean: without it
- * the last line of one chapter runs into the first line of the next.
+ * Joined with a newline, the pieces are the book as one Markdown document. Each
+ * chapter opens with a blank line, so that join stays clean too.
  *
  * `[pdf] exclude` drops chapters here rather than earlier, so the site keeps
  * them. A part whose chapters are all excluded is dropped with them - its
@@ -670,12 +681,12 @@ func excluded(c as config.Config, src as string) {
  * leave the part title alone on a sheet of its own.
  * @param c {config.Config} the book configuration
  * @param entries {list of summary.Entry} the book outline
- * @return {string} the cover and the chapters, in order, as one document
+ * @return {list of Piece} the cover, the part headings and the chapters, in order
  */
 export func combine(c as config.Config, entries as list of summary.Entry) {
-    def out as list of string;
+    def out as list of Piece;
     if ($c.pdfTitlePage) {
-        $out[] = sanitize(cover($c));
+        $out[] = Piece{src: "", text: sanitize(cover($c))};
     }
     def underPart as bool init false;
     def opensPart as bool init false;
@@ -710,14 +721,10 @@ export func combine(c as config.Config, entries as list of summary.Entry) {
             }
             continue;
         }
-        # One chapter's lines, joined into one piece at the end of the iteration.
-        # A part heading belongs to the chapter that follows it rather than to a
-        # piece of its own, so that a piece always begins a page.
-        def lines as list of string;
+        # The part heading goes out only now that a chapter survives to sit under
+        # it.
         if ($pendingPart != "") {
-            $lines[] = "";
-            $lines[] = "# " + $pendingPart;
-            $lines[] = "";
+            $out[] = Piece{src: "", text: sanitize("\n# " + $pendingPart + "\n")};
             $pendingPart = "";
         }
         def shift as int init 0;
@@ -728,8 +735,7 @@ export func combine(c as config.Config, entries as list of summary.Entry) {
             io.printf("  chapter %s\n", $e.src);
         }
         def source as string init fs.readString($file);
-        def body as string init prepare($source, $shift, path.dir($e.src));
-        $lines[] = "";
+        def lines as list of string init [""];
         # A demoted chapter has to ask for its page; an undemoted one gets it from
         # its own level-one heading, and the first chapter of a part gets it from
         # the part heading above.
@@ -742,12 +748,53 @@ export func combine(c as config.Config, entries as list of summary.Entry) {
             $lines[] = strings.replicate("#", 1 + $shift) + " " + $e.title;
             $lines[] = "";
         }
-        $lines[] = $body;
-        $out[] = sanitize(strings.join($lines, "\n"));
+        $lines[] = prepare($source, $shift, path.dir($e.src));
+        $out[] = Piece{src: $e.src, text: sanitize(strings.join($lines, "\n"))};
     }
-    # Each chapter is sanitized on its own rather than the join being sanitized
-    # once, so that this stays exactly the text the spliced version parsed.
-    return strings.join($out, "\n");
+    return $out;
+}
+
+# parsePiece parses one piece, naming the chapter in an error so a book that
+# fails says where. The kind is kept, so a reached cap is still "limit".
+func parsePiece(p as Piece) {
+    try {
+        return markdown.parse($p.text);
+    } catch (e) {
+        if ($p.src == "") {
+            throw $e;
+        }
+        throw Error{kind: $e.kind, message: $p.src + ": " + $e.message};
+    }
+}
+
+/**
+ * Parse the book a piece at a time and hang every piece's top-level blocks off
+ * one document root, for the single layout pass that numbers the pages and
+ * builds the outline. A block never spans two pieces, so the tree is the one a
+ * single parse of the joined text would give wherever that text needs nothing
+ * from another chapter: the footnotes and link reference definitions a chapter
+ * defines are its own, and its notes print at its end.
+ *
+ * The caps that still bound the whole book are the layout's: `doctree` refuses
+ * a tree of over 500,000 nodes at render time.
+ * @param pieces {list of Piece} the book, as `combine` assembles it
+ * @return {doctree.Node} the document root
+ * @throws {Error} kind "limit" when one piece is past a `markdown.parse` cap, or
+ *     "markdown"; either names the chapter
+ */
+export func parseBook(pieces as list of Piece) {
+    def blocks as list of doctree.Node;
+    for (def p in $pieces) {
+        def tree as doctree.Node init parsePiece($p);
+        for (def block in $tree.children) {
+            $blocks[] = $block;
+        }
+    }
+    # An empty document to hang them off, rather than a hand-built Node: the
+    # struct is the module's, and this cannot fall behind a field it gains.
+    def doc as doctree.Node init markdown.parse("");
+    $doc.children = $blocks;
+    return $doc;
 }
 
 # The Grimoire credit, carried in the PDF metadata rather than on the title page.
@@ -1033,10 +1080,16 @@ func imageTargets(md as string) {
 # order-dependent - a directory listing, a set - would name the same picture
 # differently on two runs and break the promise that `--jobs` cannot change a
 # byte of the output.
-func pictures(c as config.Config, md as string) {
+func pictures(c as config.Config, pieces as list of Piece) {
+    def urls as list of string;
+    for (def p in $pieces) {
+        for (def url in imageTargets($p.text)) {
+            $urls[] = $url;
+        }
+    }
     def out as map of string to pdf.Image init {};
     def n as int init 0;
-    for (def url in imageTargets($md)) {
+    for (def url in $urls) {
         if (maps.has($out, $url) or util.isExternal($url) or strings.startsWith($url, "/")) {
             continue;
         }
@@ -1066,21 +1119,22 @@ func pictures(c as config.Config, md as string) {
 /**
  * Render the book to PDF bytes.
  *
- * One `markdown.parse` over the whole assembled book - `combine` says why it is
- * assembled first. The parse is about a third of this build, the layout another
- * third.
+ * Each piece `combine` assembles is parsed on its own (`parseBook`) and the
+ * blocks are laid out as one document, so the page numbers and the outline run
+ * through the whole book. The parse is about a third of this build, the layout
+ * another third.
  * @param c {config.Config} the book configuration
  * @param entries {list of summary.Entry} the book outline
  * @return {bytes} the PDF document
- * @throws {Error} kind "markdown" or "pdf" when a document cannot be laid out
+ * @throws {Error} kind "markdown" or "pdf" when a document cannot be laid out,
+ *     "limit" when a chapter or the whole book is past a module's cap
  */
 export func render(c as config.Config, entries as list of summary.Entry) {
-    def book as string init combine($c, $entries);
+    def pieces as list of Piece init combine($c, $entries);
     def opts as doctree.PdfOptions init options($c);
-    $opts.images = pictures($c, $book);
-    return pdf.render(footer(
-        $c,
-        doctree.renderPdfDoc(printable(markdown.parse($book), $opts), $opts)));
+    $opts.images = pictures($c, $pieces);
+    def tree as doctree.Node init printable(parseBook($pieces), $opts);
+    return pdf.render(footer($c, doctree.renderPdfDoc($tree, $opts)));
 }
 
 # printable is the parsed book with its maths made printable. The layout draws

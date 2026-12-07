@@ -198,12 +198,28 @@ parallel render, so the index is byte-identical no matter what `--jobs` was.
 
 ## The PDF
 
-The printable build assembles every chapter into one Markdown document and hands
-it to the `pdf` module, with a cover page, a nested bookmark outline, and every
-chapter opening a page of its own.
+The printable build lays the whole book out as one PDF, with a cover page, a
+nested bookmark outline, and every chapter opening a page of its own.
 
-That last part takes two mechanisms, because chapters are not all at the same
-level. A chapter outside the parts keeps its level-one heading, and the layout
+The book is parsed a piece at a time. `combine` yields the cover, each part
+heading and each chapter as a piece of Markdown, `parseBook` gives each its own
+`markdown.parse`, and the top-level blocks of all of them hang off one document
+root for the single `doctree.renderPdfDoc` layout, which numbers the pages and
+builds the outline across the book:
+
+| Cap | Bounds | Error |
+| --- | ------ | ----- |
+| `markdown.parse`: 200,000 nodes, 4,194,304 characters | one chapter | kind `limit`, the chapter's path first in the message |
+| `doctree` layout: 500,000 nodes, 200 levels deep (Jennifer after 0.28.0) | the whole book | kind `limit` |
+
+A chapter's footnotes and link reference definitions resolve within that
+chapter, the scope the site's per-chapter parse gives them: two chapters may
+both use `[^1]`, each note is numbered from 1 and prints at the end of its own
+chapter, and a `[ref]` defined in one chapter stays plain text in another. A fence or HTML block left open at
+the end of a chapter ends with it.
+
+Opening each chapter on a page of its own takes two mechanisms, because
+chapters are not all at the same level. A chapter outside the parts keeps its level-one heading, and the layout
 breaks the page at every level-one heading - which is also what gives the cover a
 page to itself. A chapter **under a part** is demoted one level so the part
 heading can own the top of the outline, and a demoted heading breaks nothing; those chapters ask for the break explicitly with a `<!-- pagebreak -->`
@@ -263,8 +279,9 @@ Print differs from the site in three deliberate ways:
   caption on paper.
 
   Image targets are written relative to the chapter that uses them, and the
-  printable book is one document built from every chapter, so each target is
-  resolved against its own chapter's directory before the book is assembled -
+  printable book is laid out as one document with one set of pictures, so each
+  target is resolved against its own chapter's directory before the book is
+  assembled -
   two chapters that both write `images/plot.png` mean two different files, and
   they stay two.
 

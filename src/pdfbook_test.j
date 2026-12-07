@@ -30,6 +30,7 @@ use strings;
 use fs;
 use os;
 use path;
+use lists;
 
 func book() {
     def c as config.Config init config.defaults();
@@ -303,6 +304,11 @@ func tinyPng() {
             "1jAB4smq5AAAAABJRU5ErkJggg==");
 }
 
+# onePiece is a book of one chapter, for the helpers that take `combine`'s pieces.
+func onePiece(md as string) {
+    return [Piece{src: "one.md", text: $md}];
+}
+
 func testImageTargetsReadsInOrder() {
     def md as string init "![a](one.png)\n\ntext\n\n![b](two.jpg) and ![c](three.png)\n";
     def urls as list of string init imageTargets($md);
@@ -344,7 +350,7 @@ func testPicturesLoadsWhatItCanDraw() {
     $c.srcDir = $root;
     def md as string init "![a](shots/a.png)\n\n![again](shots/a.png)\n\n" +
         "![d](shots/d.svg)\n\n![gone](shots/missing.png)\n\n![x](https://e.com/x.png)\n";
-    def imgs as map of string to pdf.Image init pictures($c, $md);
+    def imgs as map of string to pdf.Image init pictures($c, onePiece($md));
     testing.assertEqual(len(maps.keys($imgs)), 1);
     testing.assertTrue(maps.has($imgs, "shots/a.png"));
     testing.assertEqual($imgs["shots/a.png"].width, 8);
@@ -363,7 +369,7 @@ func testPicturesNamesInReadingOrder() {
     $c.srcDir = $root;
     def imgs as map of string to pdf.Image init pictures(
         $c,
-        "![b](second.png)\n\n![a](first.png)\n");
+        onePiece("![b](second.png)\n\n![a](first.png)\n"));
     testing.assertEqual($imgs["second.png"].name, "img0");
     testing.assertEqual($imgs["first.png"].name, "img1");
 }
@@ -381,10 +387,10 @@ func testAnSvgIsDrawnFromThePngBesideIt() {
     $c.srcDir = $root;
     def imgs as map of string to pdf.Image init pictures(
         $c,
-        "![f](art/flow.svg)
+        onePiece("![f](art/flow.svg)
 
 ![a](art/alone.svg)
-");
+"));
     testing.assertEqual(len(maps.keys($imgs)), 1);
     testing.assertTrue(maps.has($imgs, "art/flow.svg"));
     testing.assertEqual($imgs["art/flow.svg"].width, 8);
@@ -411,18 +417,20 @@ func testGeneratedPicturesAreReadFromTheScratchTree() {
     $c.contentDir = $scratch;
     def imgs as map of string to pdf.Image init pictures(
         $c,
-        "![d](_generated/mermaid/abc.svg)
+        onePiece("![d](_generated/mermaid/abc.svg)
 
 ![r](_generated/mermaid/raw.png)
-");
+"));
     testing.assertEqual(len(maps.keys($imgs)), 2);
     testing.assertTrue(maps.has($imgs, "_generated/mermaid/abc.svg"));
     testing.assertTrue(maps.has($imgs, "_generated/mermaid/raw.png"));
     # Without a scratch tree the same target is the author's file, and there is
     # none.
     $c.contentDir = "";
-    testing.assertEqual(len(maps.keys(pictures($c, "![d](_generated/mermaid/abc.svg)
-"))), 0);
+    testing.assertEqual(
+        len(maps.keys(pictures($c, onePiece("![d](_generated/mermaid/abc.svg)
+")))),
+        0);
     fs.removeAll($src);
     fs.removeAll($scratch);
 }
@@ -741,6 +749,15 @@ func separator() {
     };
 }
 
+# joined is the book as one Markdown document, the pieces joined with a newline.
+func joined(pieces as list of Piece) {
+    def texts as list of string;
+    for (def p in $pieces) {
+        $texts[] = $p.text;
+    }
+    return strings.join($texts, "\n");
+}
+
 # The headings of the combined document, which is what decides the printed
 # outline: a level-one heading takes a page of its own, a demoted one does not.
 func headingsOf(text as string) {
@@ -760,7 +777,7 @@ func testCombineDemotesChaptersInsideAPart() {
         part("Part One"),
         page("One", "one.md")
     ];
-    def headings as list of string init headingsOf(combine(partsConfig($root), $entries));
+    def headings as list of string init headingsOf(joined(combine(partsConfig($root), $entries)));
     testing.assertEqual($headings[0], "# Intro");
     testing.assertEqual($headings[1], "# Part One");
     testing.assertEqual($headings[2], "## One");
@@ -774,7 +791,7 @@ func testCombineEndsAPartAtASeparator() {
         separator(),
         page("Appendix", "appendix.md")
     ];
-    def combined as string init combine(partsConfig($root), $entries);
+    def combined as string init joined(combine(partsConfig($root), $entries));
     def headings as list of string init headingsOf($combined);
     testing.assertEqual($headings[0], "# Part One");
     testing.assertEqual($headings[1], "## One");
@@ -793,7 +810,7 @@ func testCombineKeepsAChapterInThePartWithoutASeparator() {
         page("One", "one.md"),
         page("Appendix", "appendix.md")
     ];
-    def headings as list of string init headingsOf(combine(partsConfig($root), $entries));
+    def headings as list of string init headingsOf(joined(combine(partsConfig($root), $entries)));
     testing.assertEqual($headings[2], "## Appendix");
 }
 
@@ -806,9 +823,137 @@ func testCombineIgnoresASeparatorOutsideAPart() {
         separator(),
         page("Appendix", "appendix.md")
     ];
-    def headings as list of string init headingsOf(combine(partsConfig($root), $entries));
+    def headings as list of string init headingsOf(joined(combine(partsConfig($root), $entries)));
     testing.assertEqual($headings[0], "# Intro");
     testing.assertEqual($headings[1], "# Appendix");
+}
+
+# --- parseBook: a chapter at a time ---------------------------------
+#
+# Each piece is parsed on its own, so `markdown.parse`'s caps bound a chapter
+# rather than the book, and a chapter's footnotes and link reference
+# definitions are its own, as they are on the site.
+
+# The part heading is a piece of its own, held back until a chapter survives
+# to sit under it.
+func testCombineGivesThePartHeadingAPieceOfItsOwn() {
+    def root as string init chapters();
+    def entries as list of summary.Entry init [
+        page("Intro", "intro.md"),
+        part("Part One"),
+        page("One", "one.md")
+    ];
+    def pieces as list of Piece init combine(partsConfig($root), $entries);
+    testing.assertEqual(len($pieces), 3);
+    testing.assertEqual($pieces[0].src, "intro.md");
+    testing.assertEqual($pieces[1].src, "");
+    testing.assertEqual(headingsOf($pieces[1].text), ["# Part One"]);
+    testing.assertEqual($pieces[2].src, "one.md");
+    fs.removeAll($root);
+}
+
+# countOf counts the nodes of a tree, the way the module caps count them.
+func countOf(n as doctree.Node) {
+    def total as int init 1;
+    for (def c in doctree.children($n)) {
+        $total = $total + countOf($c);
+    }
+    return $total;
+}
+
+# plainOf is a node's text with every descendant's appended.
+func plainOf(n as doctree.Node) {
+    def out as string init doctree.text($n);
+    for (def c in doctree.children($n)) {
+        $out = $out + plainOf($c);
+    }
+    return $out;
+}
+
+# kindsOf lists the kinds of a node and every node beneath it.
+func kindsOf(n as doctree.Node) {
+    def out as list of string init [doctree.typeOf($n)];
+    for (def c in doctree.children($n)) {
+        for (def k in kindsOf($c)) {
+            $out[] = $k;
+        }
+    }
+    return $out;
+}
+
+func parseWhole(md as string) {
+    return markdown.parse($md);
+}
+
+# Five chapters of 45,000 nodes each: every one is well inside the parse cap,
+# the book is past it, and still renders. Parsed as one document it is refused.
+func testABookPastTheParseCapRenders() {
+    def root as string init fs.makeTempDir(os.tempDir(), "grimoire-pdf-big-");
+    def para as string init strings.trim(strings.replicate("*a* ", 25));
+    def lines as list of string;
+    for (def i in 0..600) {
+        $lines[] = $para;
+        $lines[] = "";
+    }
+    def body as string init strings.join($lines, "\n");
+    def entries as list of summary.Entry;
+    for (def i in 1..6) {
+        def name as string init "ch{$i}.md";
+        fs.writeString(path.join($root, $name), "# Chapter {$i}\n\n" + $body);
+        $entries[] = page("Chapter {$i}", $name);
+    }
+    def c as config.Config init partsConfig($root);
+    def pieces as list of Piece init combine($c, $entries);
+    testing.assertThrowsArgs("parseWhole", [joined($pieces)], "limit");
+    def tree as doctree.Node init parseBook($pieces);
+    testing.assertTrue(countOf($tree) > 200000);
+    def opts as doctree.PdfOptions init options($c);
+    def doc as pdf.Document init doctree.renderPdfDoc($tree, $opts);
+    testing.assertTrue(len($doc.pages) > 5);
+    testing.assertTrue(len(pdf.render($doc)) > 0);
+    fs.removeAll($root);
+}
+
+# Two chapters write the same footnote label, and only the first defines a link
+# reference. Each note stays with its chapter, numbered from 1, and the
+# reference resolves only where it is defined.
+func testFootnotesAndReferencesStayInTheirChapter() {
+    def root as string init fs.makeTempDir(os.tempDir(), "grimoire-pdf-notes-");
+    fs.writeString(
+        path.join($root, "a.md"),
+        "# A\n\nAlpha[^1] and [home].\n\n[^1]: note of A\n\n[home]: https://a.example/\n");
+    fs.writeString(path.join($root, "b.md"), "# B\n\nBeta[^1] and [home].\n\n[^1]: note of B\n");
+    def entries as list of summary.Entry init [page("A", "a.md"), page("B", "b.md")];
+    def tree as doctree.Node init parseBook(combine(partsConfig($root), $entries));
+    def kinds as list of string;
+    for (def block in doctree.children($tree)) {
+        $kinds[] = doctree.typeOf($block);
+    }
+    testing.assertEqual(
+        $kinds,
+        ["heading", "paragraph", "footnote", "heading", "paragraph", "footnote"]);
+    def blocks as list of doctree.Node init doctree.children($tree);
+    testing.assertEqual(doctree.attr($blocks[2], "label"), "1");
+    testing.assertEqual(doctree.attr($blocks[5], "label"), "1");
+    testing.assertContains(plainOf($blocks[2]), "note of A");
+    testing.assertContains(plainOf($blocks[5]), "note of B");
+    testing.assertTrue(lists.contains(kindsOf($blocks[1]), "link"));
+    testing.assertFalse(lists.contains(kindsOf($blocks[4]), "link"));
+    testing.assertContains(plainOf($blocks[4]), "[home]");
+    fs.removeAll($root);
+}
+
+# A chapter past a parse cap names itself, and keeps the kind.
+func testAChapterPastACapNamesItself() {
+    def piece as Piece init Piece{src: "big.md", text: strings.replicate("a", 4194305)};
+    def message as string init "";
+    try {
+        parsePiece($piece);
+    } catch (e) {
+        testing.assertEqual($e.kind, "limit");
+        $message = $e.message;
+    }
+    testing.assertTrue(strings.startsWith($message, "big.md: markdown: "));
 }
 
 # --- MathML -----------------------------------------------------------
