@@ -34,9 +34,8 @@ env:
   # The interpreter every job runs in: an exact Jennifer release, the newest, so
   # a new one - patch or minor - is a change made here on purpose rather than
   # one that arrives with `latest`. `Dockerfile`, `pages.yml` and
-  # `scripts/ci-git-image.sh` pin the same. `dev` (Jennifer's main) until 0.28.0,
-  # the floor in deck.toml, is released; then that tag.
-  JENNIFER_TAG: "dev"
+  # `scripts/ci-git-image.sh` pin the same.
+  JENNIFER_TAG: "0.29.0"
 
 jobs:
   # The version numbers, as their own callable workflow. It used to be a block
