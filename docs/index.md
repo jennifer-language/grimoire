@@ -27,7 +27,7 @@ bin/grimoire build --pdf      # site plus the printable book
 bin/grimoire pdf              # the printable book on its own
 bin/grimoire serve            # build, then preview on :8080
 bin/grimoire themes           # list the built-in themes
-bin/grimoire plugins          # list the programs this book runs
+bin/grimoire plugins          # list the plugins this book runs
 ```
 
 `bin/grimoire` is a Jennifer script with a shebang; the program itself is
@@ -71,11 +71,11 @@ default, and a `logo` or `favicon` given as a URL.
   and four others, with an optional title, labelled in the book's language and
   coloured the same way in every theme. A renderer that does not know the
   syntax shows a plain quotation.
-- **[Plugins](plugins.md)** as programs, not modules. A preprocessor reads the
-  book as JSON on stdin and writes the rewritten chapters back, so what it
-  changes reaches the site, the search index and the PDF; a renderer runs on the
-  finished book and makes something else of it. `grimoire-include` and
-  `grimoire-sitemap` ship with them.
+- **[Plugins](plugins.md)** as Jennifer modules loaded into the build, or as
+  programs in any language. A preprocessor is handed the book as JSON and
+  answers with the rewritten chapters, so what it changes reaches the site, the
+  search index and the PDF; a renderer runs on the finished book and makes
+  something else of it. Twelve ship, among them `include` and `sitemap`.
 - **[Eleven interface languages](configuration.md#the-interface-language).** The
   twenty-odd words Grimoire adds around your text - "Search", "On this page",
   "Previous" - follow the book's `language`, with English wherever no
@@ -114,7 +114,7 @@ default, and a `logo` or `favicon` given as a URL.
 | [Commands](commands.md) | every subcommand and flag |
 | [Configuration](configuration.md) | `grimoire.toml`, key by key |
 | [Markdown](markdown.md) | what Grimoire reads on top of CommonMark |
-| [Plugins](plugins.md) | running a program over the book, and writing one |
+| [Plugins](plugins.md) | running a module or a program over the book, and writing one |
 | [Themes](themes.md) | the eleven themes, with screenshots, and how to write one |
 | [Publishing on GitHub Pages](github-pages.md) | the shared workflow that publishes a book from its latest release |
 | [Internals](internals.md) | the source layout, and what Grimoire does to the Markdown |
@@ -122,7 +122,7 @@ default, and a `logo` or `favicon` given as a URL.
 
 ## Requirements
 
-Jennifer 0.28.0 or newer - or nothing at all beyond a container runtime.
+Jennifer 0.29.0 or newer - or nothing at all beyond a container runtime.
 [Installation](installation.md) has both paths, including which of the two
 interpreter binaries runs which commands.
 
