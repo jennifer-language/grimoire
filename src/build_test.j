@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `build.j`, run by `jennifer test src/build_test.j`.
@@ -126,6 +126,26 @@ func testRefusesToDeleteTheSourcesItIsAboutToRead() {
         refuseToPrune(pruneConfig("/book/docs", "/book")),
         "the sources in /book/docs are inside it");
     testing.assertContains(refuseToPrune(pruneConfig("/book/docs", "/book/docs")), "are inside it");
+}
+
+# `--out .. --clean` typed from a subdirectory would empty an ancestor of the
+# directory the command runs in, and everything beside it.
+func testRefusesAnAncestorOfTheWorkingDirectory() {
+    def refusal as string init refuseToPrune(pruneConfig("/somewhere/else", ".."));
+    testing.assertContains($refusal, "the working directory " + os.cwd() + " is inside it");
+    testing.assertContains(
+        refuseToPrune(pruneConfig("/somewhere/else", path.dir(path.dir(os.cwd())))),
+        "is inside it");
+}
+
+func testRefusesTheHomeDirectoryAndItsAncestors() {
+    def home as string init os.getEnv("HOME");
+    if ($home == "" or contains(absolutePath($home), os.cwd())) {
+        return;
+    }
+    testing.assertContains(
+        refuseToPrune(pruneConfig("/somewhere/else", $home)),
+        "the home directory");
 }
 
 # A book whose output directory sits inside its source tree is a layout
@@ -306,6 +326,33 @@ func testMissingPagesNamesWhatIsAbsent() {
     def missing as list of string init missingPages(configFor($root), $pages);
     testing.assertEqual(len($missing), 1);
     testing.assertEqual($missing[0], "nope.md");
+    fs.removeAll($root);
+}
+
+func requireGhost() {
+    def root as string init sized([1]);
+    defer fs.removeAll($root);
+    requirePages(configFor($root), [entry("Real", "ch0.md"), entry("Ghost", "nope.md")]);
+}
+
+func requireNothing() {
+    def root as string init sized([]);
+    defer fs.removeAll($root);
+    requirePages(configFor($root), []);
+}
+
+# A build refuses an outline with a hole in it, or with nothing in it, rather
+# than publishing a book a reader cannot follow.
+func testABuildRequiresEveryChapterAndAtLeastOne() {
+    testing.assertThrows("requireGhost", "grimoire");
+    testing.assertThrows("requireNothing", "grimoire");
+    try {
+        requireGhost();
+    } catch (e) {
+        testing.assertContains($e.message, "nope.md");
+    }
+    def root as string init sized([1]);
+    testing.assertEqual(len(requirePages(configFor($root), [entry("Real", "ch0.md")])), 1);
     fs.removeAll($root);
 }
 
@@ -527,58 +574,89 @@ func testRedirectEscapesTheLanguageTag() {
     testing.assertFalse(strings.contains(redirect($c, "x.html"), 'onload="x"'));
 }
 
-# --- stripScripts ----------------------------------------------------
+# --- cleanSvg --------------------------------------------------------
 
-# A logo is artwork. A `<script>` inside an inlined SVG would run with the page's
-# own origin.
-func testStripScriptsRemovesAScript() {
+# What `cleanSvg` refused, or "" when it took the file.
+func svgRefusal(markup as string) {
+    try {
+        cleanSvg($markup, "logo.svg");
+    } catch (e) {
+        testing.assertEqual($e.kind, "grimoire");
+        return $e.message;
+    }
+    return "";
+}
+
+# Artwork goes through, written out again from the tree: the namespace on the
+# root, every allowed attribute, text escaped.
+func testCleanSvgKeepsArtwork() {
     testing.assertEqual(
-        stripScripts("<svg><script>alert(1)</script><circle/></svg>"),
-        "<svg><circle/></svg>");
-}
-
-# `</script >` is a legal end tag, and so is one with a newline before the
-# bracket. Matched only in its tight spelling, the opener reads as unclosed - and
-# an unclosed opener keeps what came *before* it, so the logo lost its artwork
-# and kept nothing. The script goes and the drawing stays.
-func testStripScriptsClosesOnASpacedOutEndTag() {
+        cleanSvg(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' +
+                '<path d="M0 0h24v24H0z" fill="url(#g)"/><title>A &amp; B</title></svg>',
+            "logo.svg"),
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' +
+            '<path d="M0 0h24v24H0z" fill="url(#g)"></path><title>A &amp; B</title></svg>');
     testing.assertEqual(
-        stripScripts("<svg><script>alert(1)</script ><circle/></svg>"),
-        "<svg><circle/></svg>");
+        cleanSvg("<svg><circle r=\"1\"/></svg>", "logo.svg"),
+        '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"></circle></svg>');
+}
+
+# A logo is artwork. Each of these runs with the page's origin once inlined, or
+# fetches from elsewhere, and is refused rather than quietly cut out.
+func testCleanSvgRefusesWhatRunsOrFetches() {
+    testing.assertContains(svgRefusal("<svg><script>alert(1)</script></svg>"), "<script>");
+    testing.assertContains(svgRefusal("<svg><SCRIPT>x</SCRIPT></svg>"), "<SCRIPT>");
+    testing.assertContains(svgRefusal('<svg onload="alert(1)"><g/></svg>'), "onload");
+    testing.assertContains(svgRefusal("<svg><g onclick=\"x()\"/></svg>"), "onclick");
+    testing.assertContains(
+        svgRefusal("<svg><foreignObject><div>x</div></foreignObject></svg>"),
+        "<foreignObject>");
+    testing.assertContains(
+        svgRefusal('<svg xmlns:x="http://www.w3.org/1999/xlink"><a x:href="javascript:alert(1)">' +
+            "<circle/></a></svg>"),
+        "<a>");
+    testing.assertContains(
+        svgRefusal('<svg><use href="javascript:alert(1)"/></svg>'),
+        "not to a fragment");
+    testing.assertContains(
+        svgRefusal('<svg><use href="https://example.com/x.svg#a"/></svg>'),
+        "not to a fragment");
+    testing.assertContains(svgRefusal('<svg><rect href="#a"/></svg>'), "carries a link");
+    testing.assertContains(
+        svgRefusal('<svg><rect fill="url(https://example.com/t)"/></svg>'),
+        "reaches outside");
+    testing.assertContains(
+        svgRefusal("<svg><style>@import url(x.css);</style></svg>"),
+        "a style reaches outside");
+    testing.assertContains(
+        svgRefusal('<svg><animate attributeName="href" to="javascript:alert(1)"/></svg>'),
+        "<animate>");
+    # `title` is where an HTML parser goes back to HTML.
+    testing.assertContains(
+        svgRefusal("<svg><title><img src=\"x\"/></title></svg>"),
+        "holds text alone");
+}
+
+# Not XML at all, an unclosed script, a document that is not an SVG.
+func testCleanSvgRefusesWhatIsNotAnSvg() {
+    testing.assertContains(svgRefusal("not markup at all"), "not well-formed XML");
+    testing.assertContains(svgRefusal("<svg><circle/><g>never closed"), "not well-formed");
+    testing.assertContains(svgRefusal("<svg><circle/><script>never closed"), "logo.svg");
+    testing.assertContains(svgRefusal("<html><svg/></html>"), "root element is not <svg>");
+}
+
+# What a drawing program leaves in a file is dropped, not refused: a browser
+# never draws it.
+func testCleanSvgDropsEditorMetadata() {
+    def svg as string init '<svg xmlns="http://www.w3.org/2000/svg" ' +
+        'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ' +
+        'xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" ' +
+        'inkscape:version="1.3"><sodipodi:namedview id="n"/><metadata><x/></metadata>' +
+        '<g inkscape:label="Layer"><circle r="1"/></g></svg>';
     testing.assertEqual(
-        stripScripts("<svg><script>alert(1)</script\n><circle/></svg>"),
-        "<svg><circle/></svg>");
-}
-
-# An end tag with no bracket at all never ends: everything after the opener is
-# script, and none of it belongs on the page.
-func testStripScriptsDropsAnUnclosedEndTag() {
-    testing.assertEqual(stripScripts("<svg><circle/><script>x</script"), "<svg><circle/>");
-}
-
-func testStripScriptsIsCaseInsensitive() {
-    testing.assertFalse(strings.contains(
-        strings.lower(stripScripts("<svg><SCRIPT>x</SCRIPT></svg>")),
-        "script"));
-}
-
-func testStripScriptsRemovesEveryScript() {
-    def out as string init stripScripts("<svg><script>a</script><g/><script>b</script></svg>");
-    testing.assertFalse(strings.contains($out, "script"));
-    testing.assertContains($out, "<g/>");
-}
-
-# An unclosed tag truncates rather than leaving the opening behind, which would
-# swallow the rest of the page as script source.
-func testStripScriptsTruncatesAnUnclosedScript() {
-    def out as string init stripScripts("<svg><circle/><script>never closed");
-    testing.assertFalse(strings.contains($out, "script"));
-    testing.assertContains($out, "<circle/>");
-}
-
-func testStripScriptsLeavesCleanArtworkAlone() {
-    def svg as string init '<svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>';
-    testing.assertEqual(stripScripts($svg), $svg);
+        cleanSvg($svg, "logo.svg"),
+        '<svg xmlns="http://www.w3.org/2000/svg"><g><circle r="1"></circle></g></svg>');
 }
 
 # --- resolveBrand ----------------------------------------------------
@@ -612,29 +690,37 @@ func testResolveBrandReferencesANonSvg() {
 # HTML document, so everything before the root element comes off.
 func testResolveBrandDropsAnXmlProlog() {
     def root as string init sized([1]);
-    fs.writeString(path.join($root, "logo.svg"), '<?xml version="1.0"?>\n<svg><circle/></svg>');
+    fs.writeString(
+        path.join($root, "logo.svg"),
+        '<?xml version="1.0"?>' + "\n<svg><circle/></svg>");
     def c as config.Config init configFor($root);
     $c.logo = "logo.svg";
     testing.assertTrue(strings.startsWith(resolveBrand($c).svg, "<svg"));
     fs.removeAll($root);
 }
 
-func testResolveBrandStripsScriptsFromAnInlinedLogo() {
+func resolveScriptedLogo() {
     def root as string init sized([1]);
     fs.writeString(path.join($root, "logo.svg"), "<svg><script>alert(1)</script></svg>");
     def c as config.Config init configFor($root);
     $c.logo = "logo.svg";
-    testing.assertFalse(strings.contains(resolveBrand($c).svg, "script"));
-    fs.removeAll($root);
+    defer fs.removeAll($root);
+    resolveBrand($c);
 }
 
-func testResolveBrandRejectsAnSvgWithNoRootElement() {
+func resolveMarkupLessLogo() {
     def root as string init sized([1]);
     fs.writeString(path.join($root, "logo.svg"), "not markup at all");
     def c as config.Config init configFor($root);
     $c.logo = "logo.svg";
-    testing.assertEqual(resolveBrand($c).svg, "");
-    fs.removeAll($root);
+    defer fs.removeAll($root);
+    resolveBrand($c);
+}
+
+# A logo that is not artwork stops the build, naming the file.
+func testResolveBrandRefusesALogoThatIsNotArtwork() {
+    testing.assertThrows("resolveScriptedLogo", "grimoire");
+    testing.assertThrows("resolveMarkupLessLogo", "grimoire");
 }
 
 # A URL is linked as it stands. Resolving it against `src` is what made it a
@@ -921,31 +1007,7 @@ func testCopyAssetsCopiesEverythingWhenTheOutputIsElsewhere() {
     testing.assertTrue(fs.isFile(path.join($root, "site/logo.png")));
 }
 
-# --- relativeTo, underVersionControl ---------------------------------
-#
-# `fs.walk` prefixes what it yields with the directory it was given - except for
-# `.`, where it does not. Cutting `len(srcDir) + 1` characters off the front was
-# right for `src = "docs"` and took two characters off every name for
-# `src = "."`: a book built that way published `sources/program.txt` as
-# `urces/program.txt`, and its own chapter `a.md` became an asset called `md`,
-# because the truncation happened before the extension was tested.
-
-func testARelativePathIsWhatIsLeftAfterTheRoot() {
-    testing.assertEqual(relativeTo("docs", "docs/index.md"), "index.md");
-    testing.assertEqual(relativeTo("docs", "docs/guide/a.png"), "guide/a.png");
-    testing.assertEqual(relativeTo("docs/", "docs/a.png"), "a.png");
-    testing.assertEqual(relativeTo("/abs/docs", "/abs/docs/a.png"), "a.png");
-}
-
-# The case that was broken: a walk of `.` yields bare names, and they are already
-# relative to the root.
-func testAWalkOfTheWorkingDirectoryKeepsWholeNames() {
-    testing.assertEqual(relativeTo(".", "sources/program.txt"), "sources/program.txt");
-    testing.assertEqual(relativeTo(".", "notes.csv"), "notes.csv");
-    testing.assertEqual(relativeTo(".", "a.md"), "a.md");
-    testing.assertEqual(relativeTo(".", "./a.md"), "a.md");
-    testing.assertEqual(relativeTo(".", ".hidden/secret.txt"), ".hidden/secret.txt");
-}
+# --- underVersionControl ---------------------------------------------
 
 # A repository's own metadata is never a book's asset, and `src = "."` puts it
 # inside the source tree. `.github` is not version control and stays.
@@ -977,17 +1039,19 @@ func bookAtItsRoot() {
 }
 
 # Every path intact, the chapters left as chapters, the repository not published,
-# and the manifest that configured the build not published either.
+# the dotfiles not published, and the manifest that configured the build not
+# published either.
 func testCopyAssetsFromARootKeepsWholePaths() {
     def root as string init bookAtItsRoot();
     def c as config.Config init config.defaults();
     $c.srcDir = $root;
     $c.outDir = path.join($root, "out");
     $c.configFile = path.join($root, "grimoire.toml");
-    testing.assertEqual(copyAssets($c), 3);
+    testing.assertEqual(copyAssets($c), 2);
     testing.assertTrue(fs.isFile(path.join($root, "out/sources/program.txt")));
     testing.assertTrue(fs.isFile(path.join($root, "out/notes.csv")));
-    testing.assertTrue(fs.isFile(path.join($root, "out/.hidden/secret.txt")));
+    testing.assertFalse(fs.exists(path.join($root, "out/.hidden")));
+    testing.assertFalse(fs.exists(path.join($root, "out/.git")));
     testing.assertFalse(fs.isFile(path.join($root, "out/md")));
     testing.assertFalse(fs.isFile(path.join($root, "out/a.md")));
     testing.assertFalse(fs.isDir(path.join($root, "out/.git")));
@@ -1028,4 +1092,36 @@ func testAThemesFilesAreCopiedIntoAssets() {
     testing.assertEqual(fs.readString(path.join($dir, "site/assets/fonts/a.woff2")), "font-bytes");
     $c.theme = "nordic";
     testing.assertEqual(copyThemeFiles($c), 0);
+}
+
+# --- dotfiles --------------------------------------------------------
+
+# A dotfile is what nobody meant to publish: a key, a token, editor state. Only
+# the ones `[build] dotfiles` lists reach the site.
+func testDotfilesAreNotPublishedUnlessListed() {
+    def root as string init fs.makeTempDir(os.tempDir(), "grimoire-dot-");
+    fs.mkdirAll(path.join($root, "docs/.secret"));
+    fs.mkdirAll(path.join($root, "docs/.well-known"));
+    fs.mkdirAll(path.join($root, "docs/img"));
+    fs.writeString(path.join($root, "docs/index.md"), "# Home\n");
+    fs.writeString(path.join($root, "docs/.env"), "TOKEN=x");
+    fs.writeString(path.join($root, "docs/.secret/id_rsa"), "key");
+    fs.writeString(path.join($root, "docs/img/.DS_Store"), "x");
+    fs.writeString(path.join($root, "docs/img/a.png"), "png");
+    fs.writeString(path.join($root, "docs/.well-known/security.txt"), "Contact: x");
+    fs.writeString(path.join($root, "docs/.nojekyll"), "");
+    def c as config.Config init config.defaults();
+    $c.srcDir = path.join($root, "docs");
+    $c.outDir = path.join($root, "site");
+    testing.assertEqual(copyAssets($c), 1);
+    testing.assertTrue(fs.isFile(path.join($root, "site/img/a.png")));
+    testing.assertFalse(fs.exists(path.join($root, "site/.env")));
+    testing.assertFalse(fs.exists(path.join($root, "site/.secret")));
+    testing.assertFalse(fs.exists(path.join($root, "site/img/.DS_Store")));
+    $c.dotfiles = [".well-known", "./.nojekyll"];
+    testing.assertEqual(copyAssets($c), 3);
+    testing.assertTrue(fs.isFile(path.join($root, "site/.well-known/security.txt")));
+    testing.assertTrue(fs.isFile(path.join($root, "site/.nojekyll")));
+    testing.assertFalse(fs.exists(path.join($root, "site/.env")));
+    fs.removeAll($root);
 }

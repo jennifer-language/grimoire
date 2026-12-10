@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The build itself: read the outline, render every chapter, write the site, and
@@ -25,6 +25,7 @@ use lists;
 use maps;
 use convert;
 use encoding;
+use xml;
 
 import "html.j" as html;
 import "./config.j" as config;
@@ -49,17 +50,12 @@ def const HLJS_GRAMMAR as string init "assets/hljs-jennifer.js";
 # only has to exceed the number of chapters a book can hold.
 def const WEIGHT_SCALE as int init 1000000;
 
-# A bound on the script-stripping loop: a logo needing more passes than this is
-# not a logo, and an unbounded loop over hostile input is how a build hangs.
-def const MAX_SCRIPT_STRIPS as int init 64;
-
 /**
  * What a build produced.
  * @field pages {int} chapters written
  * @field assets {int} non-Markdown files copied from the source tree
  * @field records {int} sections in the search index
  * @field written {int} total bytes written
- * @field missing {list of string} outline entries whose source file is absent
  * @field warnings {list of string} non-fatal problems worth telling the user about
  * @field pdfBytes {int} the PDF size, or 0 when no PDF was built
  * @field pruned {int} entries removed from the output directory before the
@@ -70,7 +66,6 @@ export def struct Report {
     assets as int,
     records as int,
     written as int,
-    missing as list of string,
     warnings as list of string,
     pdfBytes as int,
     pruned as int
@@ -118,16 +113,26 @@ func contains(outer as string, inner as string) {
 # Every one of these is a configuration that would delete something the user
 # cannot get back, and each is a plausible typo rather than a hypothetical: `out`
 # left at its default while `src` is the project root, an `--out .` meant as
-# `--out ./site`, an absolute path that lost its last component. Refusing costs a
-# re-run; the alternative does not have a re-run.
-func refuseToPrune(c as config.Config) {
+# `--out ./site`, an `--out ..` typed from a subdirectory, an absolute path that
+# lost its last component. Refusing costs a re-run; the alternative does not have
+# a re-run.
+func refuseToPrune(c as config.Config) as string {
     def out as string init absolutePath($c.outDir);
     def src as string init absolutePath($c.srcDir);
+    def here as string init absolutePath(".");
     if (path.dir($out) == $out) {
         return "refusing to empty a filesystem root: " + $out;
     }
-    if ($out == absolutePath(".")) {
+    if ($out == $here) {
         return "refusing to empty the working directory: " + $out;
+    }
+    if (contains($out, $here)) {
+        return "refusing to empty " + $out + ": the working directory " + $here + " is inside it";
+    }
+    def home as string init os.getEnv("HOME");
+    if ($home != "" and contains($out, absolutePath($home))) {
+        return "refusing to empty " + $out + ": the home directory " + absolutePath($home) +
+            " is inside it";
     }
     if (contains($out, $src)) {
         return "refusing to empty " + $out + ": the sources in " + $src + " are inside it";
@@ -231,7 +236,8 @@ func searchNote(c as config.Config) {
 
 # resolvePages drops outline entries whose source is missing and de-duplicates
 # repeated targets, keeping the first mention - the position a reader will use
-# for previous / next.
+# for previous / next. A build refuses a missing source before it gets here
+# (`requirePages`); `grimoire plugins` and the tests read it as it stands.
 func resolvePages(c as config.Config, entries as list of summary.Entry) {
     def out as list of summary.Entry;
     def seen as map of string to int;
@@ -261,8 +267,7 @@ func rendersRoot(pages as list of summary.Entry) {
     return false;
 }
 
-# missingPages lists the outline entries with no file behind them, so the build
-# can report a broken SUMMARY instead of silently skipping a chapter.
+# missingPages lists the outline entries with no file behind them.
 func missingPages(c as config.Config, entries as list of summary.Entry) {
     def out as list of string;
     for (def e in summary.pages($entries)) {
@@ -271,6 +276,43 @@ func missingPages(c as config.Config, entries as list of summary.Entry) {
         }
     }
     return $out;
+}
+
+/**
+ * The chapters a build renders, refusing an outline that names a chapter with
+ * no file behind it, or that has no chapter at all. A book with a hole in it
+ * is not built: a reader following the outline would reach nothing.
+ * @param c {config.Config} the book configuration
+ * @param entries {list of summary.Entry} the outline
+ * @return {list of summary.Entry} the chapters, in outline order
+ * @throws {Error} kind "grimoire" naming every missing source, or saying the
+ *   book has no chapters
+ */
+export func requirePages(
+    c as config.Config,
+    entries as list of summary.Entry) as list of summary.Entry {
+    def missing as list of string init missingPages($c, $entries);
+    if (len($missing) > 0) {
+        throw Error{
+            kind: "grimoire",
+            message: "the outline names chapters with no source file in " + $c.srcDir + ": " +
+                strings.join($missing, ", "),
+            file: $c.srcDir,
+            line: 0,
+            col: 0
+        };
+    }
+    def pages as list of summary.Entry init resolvePages($c, $entries);
+    if (len($pages) == 0) {
+        throw Error{
+            kind: "grimoire",
+            message: "the book has no chapters: " + $c.srcDir + " holds no Markdown file to build",
+            file: $c.srcDir,
+            line: 0,
+            col: 0
+        };
+    }
+    return $pages;
 }
 
 # How many keywords a page's meta tag carries. Enough to describe a chapter,
@@ -334,6 +376,31 @@ func plainTitle(title as string) {
 # `.git/config` included.
 def const VCS_DIRS as list of string init [".git", ".hg", ".svn", ".bzr", ".jj", ".sl"];
 
+# Whether a path inside the source tree lies in, or is, a dotfile or a dot
+# directory: `.env`, `.secret/id_rsa`, `.well-known/x`. These are not published
+# unless `[build] dotfiles` lists them, because the files a dot hides are the
+# ones nobody meant to put on a website: keys, tokens, editor state.
+func dotted(rel as string) as bool {
+    for (def part in strings.split($rel, "/")) {
+        if (strings.startsWith($part, ".") and $part != "." and $part != "..") {
+            return true;
+        }
+    }
+    return false;
+}
+
+# Whether `[build] dotfiles` lists a path inside the source tree, as the file or
+# as a directory holding it.
+func listedDotfile(c as config.Config, rel as string) as bool {
+    for (def listed in $c.dotfiles) {
+        def entry as string init path.clean($listed);
+        if ($rel == $entry or strings.startsWith($rel, $entry + "/")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 # Whether a walked path lies in, or is, one of those.
 func underVersionControl(target as string) {
     for (def part in strings.split(strings.replace($target, "\\", "/"), "/")) {
@@ -342,31 +409,6 @@ func underVersionControl(target as string) {
         }
     }
     return false;
-}
-
-# The path a walked file has *inside* the source tree.
-#
-# `fs.walk` prefixes what it yields with the directory it was given - except for
-# `.`, where `notes.csv` comes back as `notes.csv` rather than `./notes.csv`.
-# Cutting `len(srcDir) + 1` characters off the front was therefore right for
-# `src = "docs"` and took two characters off every name for `src = "."`: a book
-# built that way published `sources/program.txt` as `urces/program.txt`, and the
-# chapter `a.md` became an asset called `md`, because the truncation happened
-# before the extension was tested.
-func relativeTo(root as string, target as string) {
-    def slashed as string init strings.replace($target, "\\", "/");
-    def prefix as string init strings.replace($root, "\\", "/");
-    if (not strings.endsWith($prefix, "/")) {
-        $prefix = $prefix + "/";
-    }
-    if (strings.startsWith($slashed, $prefix)) {
-        return $slashed[len($prefix)..len($slashed)];
-    }
-    # `./x` and `x` name one file; a walk of `.` yields the second form.
-    if (strings.startsWith($slashed, "./")) {
-        return $slashed[2..len($slashed)];
-    }
-    return $slashed;
 }
 
 func copyAssets(c as config.Config) {
@@ -385,8 +427,11 @@ func copyAssets(c as config.Config) {
         if ($c.configFile != "" and absolutePath($st.path) == absolutePath($c.configFile)) {
             continue;
         }
-        def rel as string init relativeTo($c.srcDir, $st.path);
+        def rel as string init util.relativeTo($c.srcDir, $st.path);
         if (strings.lower(path.ext($rel)) == ".md") {
+            continue;
+        }
+        if (dotted($rel) and not listedDotfile($c, $rel)) {
             continue;
         }
         def target as string init path.join($c.outDir, $rel);
@@ -428,7 +473,7 @@ func copyGenerated(c as config.Config) {
         if ($st.isDir) {
             continue;
         }
-        def target as string init path.join($into, relativeTo($from, $st.path));
+        def target as string init path.join($into, util.relativeTo($from, $st.path));
         fs.mkdirAll(path.dir($target));
         fs.writeBytes($target, fs.readBytes($st.path));
         $count = $count + 1;
@@ -493,7 +538,7 @@ func brandHref(c as config.Config, value as string, name as string) {
     if (outsideSource($c, $value)) {
         return "assets/grimoire-" + $name + strings.lower(path.ext($value));
     }
-    return relativeTo(absolutePath($c.srcDir), absolutePath(path.join($c.srcDir, $value)));
+    return util.relativeTo(absolutePath($c.srcDir), absolutePath(path.join($c.srcDir, $value)));
 }
 
 # placeBrandFiles copies a favicon, and a logo that is linked rather than
@@ -535,8 +580,9 @@ func resolveBrand(c as config.Config) {
 
 # resolveMark turns the configured logo into the markup the top bar uses.
 # An SVG is read and inlined so it inherits the colour mode and costs no extra
-# request; anything else is referenced as an image. A `<script>` inside an SVG
-# would run with the page`s own origin, so it is stripped: a logo is artwork.
+# request; anything else is referenced as an image. An inlined SVG runs with the
+# page's own origin, so it is parsed and rewritten from an allow-list
+# (`cleanSvg`): a logo is artwork, and one that holds anything else is refused.
 #
 # A URL is referenced as an image too, SVG or not. Inlining it would mean
 # fetching it, and a build makes no network request: the reader's browser does
@@ -557,48 +603,416 @@ func resolveMark(c as config.Config) {
         # file; outside it, by placeBrandFiles. Either way brandHref says where.
         return layout.imageBrand(brandHref($c, $c.logo, "logo"));
     }
-    def markup as string init fs.readString($source);
-    def at as int init strings.indexOf($markup, "<svg");
-    if ($at < 0) {
-        return layout.noBrand();
-    }
-    # Drop anything before the root element: an XML prolog or a DOCTYPE is legal
-    # in a standalone file but not inside an HTML document.
-    return layout.svgBrand(stripScripts($markup[$at..len($markup)]));
+    return layout.svgBrand(cleanSvg(fs.readString($source), $source));
 }
 
-# stripScripts removes every `<script>...</script>` from inlined markup.
-#
-# The closing tag is found in two steps rather than as the literal `</script>`:
-# `</script >` is a legal end tag, and so is one with a newline before the
-# bracket. Matching the tight spelling alone leaves the opener unclosed, and an
-# unclosed opener takes the branch below that keeps everything *before* it - so
-# the logo would lose its artwork and keep nothing.
-func stripScripts(markup as string) {
-    def out as string init $markup;
-    def guard as int init 0;
-    while ($guard < MAX_SCRIPT_STRIPS) {
-        def start as int init strings.indexOf(strings.lower($out), "<script");
-        if ($start < 0) {
-            return $out;
-        }
-        def rest as string init $out[$start..len($out)];
-        def close as int init strings.indexOf(strings.lower($rest), "</script");
-        if ($close < 0) {
-            return $out[..$start];
-        }
-        def tail as string init $rest[$close..len($rest)];
-        def bracket as int init strings.indexOf($tail, ">");
-        # An end tag that never closes its bracket is not an end tag; the rest of
-        # the markup is script, and none of it belongs on the page.
-        if ($bracket < 0) {
-            return $out[..$start];
-        }
-        $out = $out[..$start] +
-            $tail[$bracket + 1..len($tail)];
-        $guard = $guard + 1;
+# --- inlined SVG ------------------------------------------------------
+
+def const SVG_NS as string init "http://www.w3.org/2000/svg";
+
+# The kinds every library shares: passed on as they are, never read as a fault
+# in the file.
+def const GENERIC_KINDS as list of string init ["limit", "timeout", "closed", "cancelled"];
+def const XLINK_NS as string init "http://www.w3.org/1999/xlink";
+def const XML_NS as string init "http://www.w3.org/XML/1998/namespace";
+
+# The elements an inlined logo may hold: shapes, text, paint servers, clipping,
+# masking and a few filter primitives. Nothing that runs, embeds, links or
+# fetches: no `script`, `foreignObject`, `iframe`, `a`, `image`, `feImage`,
+# `animate` or `set` (which can rewrite an attribute into a `javascript:` URL).
+def const SVG_ELEMENTS as list of string init [
+    "svg",
+    "g",
+    "defs",
+    "symbol",
+    "use",
+    "title",
+    "desc",
+    "style",
+    "path",
+    "rect",
+    "circle",
+    "ellipse",
+    "line",
+    "polyline",
+    "polygon",
+    "text",
+    "tspan",
+    "textPath",
+    "linearGradient",
+    "radialGradient",
+    "stop",
+    "clipPath",
+    "mask",
+    "pattern",
+    "marker",
+    "filter",
+    "feBlend",
+    "feColorMatrix",
+    "feComposite",
+    "feDropShadow",
+    "feFlood",
+    "feGaussianBlur",
+    "feMerge",
+    "feMergeNode",
+    "feMorphology",
+    "feOffset"
+];
+
+# The elements whose content is text alone. `title` and `desc` are where an HTML
+# parser switches back to HTML inside an SVG, so an element in them would be
+# read as HTML, not as SVG.
+def const SVG_TEXT_ONLY as list of string init ["title", "desc", "style"];
+
+# What a drawing program leaves in a file that a browser never draws:
+# `metadata`, and its own namespaces. Dropped with everything inside them.
+def const SVG_EDITOR_NS as list of string init [
+    "http://www.inkscape.org/namespaces/inkscape",
+    "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "http://creativecommons.org/ns#",
+    "http://purl.org/dc/elements/1.1/",
+    "http://ns.adobe.com/AdobeIllustrator/10.0/",
+    "http://www.bohemiancoding.com/sketch/ns"
+];
+
+# The attributes an inlined logo may carry: geometry, presentation, text,
+# paint servers, filters and accessibility. No event handler, and no `href`
+# but the fragment links `hrefTarget` allows.
+def const SVG_ATTRS as list of string init [
+    "id",
+    "class",
+    "style",
+    "transform",
+    "viewBox",
+    "width",
+    "height",
+    "x",
+    "y",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "fx",
+    "fy",
+    "fr",
+    "d",
+    "points",
+    "pathLength",
+    "fill",
+    "fill-opacity",
+    "fill-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "stroke-opacity",
+    "opacity",
+    "color",
+    "display",
+    "visibility",
+    "overflow",
+    "preserveAspectRatio",
+    "version",
+    "baseProfile",
+    "clip-path",
+    "clip-rule",
+    "mask",
+    "filter",
+    "offset",
+    "stop-color",
+    "stop-opacity",
+    "gradientUnits",
+    "gradientTransform",
+    "spreadMethod",
+    "patternUnits",
+    "patternContentUnits",
+    "patternTransform",
+    "clipPathUnits",
+    "maskUnits",
+    "maskContentUnits",
+    "markerUnits",
+    "markerWidth",
+    "markerHeight",
+    "refX",
+    "refY",
+    "orient",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "font-variant",
+    "font-stretch",
+    "text-anchor",
+    "dominant-baseline",
+    "alignment-baseline",
+    "baseline-shift",
+    "letter-spacing",
+    "word-spacing",
+    "text-decoration",
+    "writing-mode",
+    "dx",
+    "dy",
+    "rotate",
+    "textLength",
+    "lengthAdjust",
+    "startOffset",
+    "method",
+    "spacing",
+    "vector-effect",
+    "paint-order",
+    "shape-rendering",
+    "text-rendering",
+    "image-rendering",
+    "color-interpolation",
+    "color-interpolation-filters",
+    "mix-blend-mode",
+    "isolation",
+    "enable-background",
+    "filterUnits",
+    "primitiveUnits",
+    "in",
+    "in2",
+    "result",
+    "stdDeviation",
+    "mode",
+    "operator",
+    "k1",
+    "k2",
+    "k3",
+    "k4",
+    "values",
+    "type",
+    "flood-color",
+    "flood-opacity",
+    "radius",
+    "role",
+    "focusable",
+    "tabindex",
+    "lang",
+    "aria-label",
+    "aria-labelledby",
+    "aria-describedby",
+    "aria-hidden",
+    "aria-roledescription"
+];
+
+# The elements that may link, and only to a fragment of the same document.
+def const SVG_LINKERS as list of string init [
+    "use",
+    "linearGradient",
+    "radialGradient",
+    "pattern",
+    "textPath",
+    "filter"
+];
+
+# refuseSvg stops the build over a logo that is not artwork.
+func refuseSvg(origin as string, message as string) {
+    throw Error{
+        kind: "grimoire",
+        message: "logo " + $origin + ": " + $message +
+            "; an inlined SVG may hold shapes, text and paint, nothing that runs or fetches",
+        file: $origin,
+        line: 0,
+        col: 0
+    };
+}
+
+# safeCss reports whether CSS text, a `style` attribute or element, or a
+# presentation attribute's value, stays inside the document: no `url()` but a
+# fragment, no `@import`, nothing a browser could run.
+func safeCss(text as string) as bool {
+    def squeezed as string init strings.lower(strings.replace(
+        strings.replace(strings.replace($text, " ", ""), "\t", ""),
+        "\n",
+        ""));
+    if (strings.contains($squeezed, "@import") or strings.contains($squeezed, "javascript:") or
+        strings.contains($squeezed, "expression(") or strings.contains($squeezed, "\\")) {
+        return false;
     }
-    return $out;
+    def rest as string init $squeezed;
+    def at as int init strings.indexOf($rest, "url(");
+    while ($at >= 0) {
+        $rest = $rest[$at + 4..len($rest)];
+        if (not (strings.startsWith($rest, "#") or strings.startsWith($rest, "'#") or
+            strings.startsWith($rest, '"#'))) {
+            return false;
+        }
+        $at = strings.indexOf($rest, "url(");
+    }
+    return true;
+}
+
+# An attribute value escaped for a double-quoted attribute.
+func svgAttrText(value as string) as string {
+    return strings.replace(html.escape($value), '"', "&quot;");
+}
+
+# svgStartTag writes one allowed element's opening tag with the attributes it
+# may keep, refusing one it may not. `href` and `xlink:href` both become
+# `href`, which every browser reads.
+func svgStartTag(e as xml.Value, origin as string) as string {
+    def name as string init xml.localName($e);
+    def out as string init "<" + $name;
+    if ($name == "svg") {
+        $out = $out + ' xmlns="' + SVG_NS + '"';
+    }
+    for (def attr in xml.attrs($e)) {
+        def value as string init xml.attr($e, $attr);
+        def colon as int init strings.indexOf($attr, ":");
+        if ($attr == "xmlns" or strings.startsWith($attr, "xmlns:")) {
+            continue;
+        }
+        if ($colon >= 0) {
+            def uri as string init xml.lookupPrefix($e, $attr[..$colon]);
+            def local as string init $attr[$colon + 1..len($attr)];
+            if (lists.contains(SVG_EDITOR_NS, $uri)) {
+                continue;
+            }
+            if ($uri == XLINK_NS and $local == "href") {
+                $out = $out + ' href="' + svgAttrText(hrefTarget($name, $value, $origin)) + '"';
+                continue;
+            }
+            if ($uri == XML_NS and $local == "space") {
+                $out = $out + ' xml:space="' + svgAttrText($value) + '"';
+                continue;
+            }
+            refuseSvg($origin, "<" + $name + "> carries " + $attr);
+        }
+        if ($attr == "href") {
+            $out = $out + ' href="' + svgAttrText(hrefTarget($name, $value, $origin)) + '"';
+            continue;
+        }
+        if (not lists.contains(SVG_ATTRS, $attr) and not strings.startsWith($attr, "data-")) {
+            refuseSvg($origin, "<" + $name + "> carries " + $attr);
+        }
+        if (not safeCss($value)) {
+            refuseSvg($origin, "<" + $name + "> " + $attr + " reaches outside the document");
+        }
+        $out = $out + " " + $attr + '="' + svgAttrText($value) + '"';
+    }
+    return $out + ">";
+}
+
+# hrefTarget allows a link to a fragment of the same document, on an element
+# that links, and refuses anything else.
+func hrefTarget(element as string, value as string, origin as string) as string {
+    if (not lists.contains(SVG_LINKERS, $element)) {
+        refuseSvg($origin, "<" + $element + "> carries a link");
+    }
+    if (not strings.startsWith($value, "#")) {
+        refuseSvg($origin, "<" + $element + "> links to " + $value + ", not to a fragment");
+    }
+    return $value;
+}
+
+/**
+ * An SVG file rewritten for inlining into a page: parsed as XML and written
+ * out again from an allow-list of elements and attributes.
+ *
+ * A drawing program's metadata and its own namespaces are dropped; anything
+ * else the list does not hold - a script, an event handler, a foreign object,
+ * an external link or fetch - stops the build, naming the file. Writing the
+ * tree out rather than passing the text through means the page holds what was
+ * checked, not text an HTML parser may read differently.
+ * @param markup {string} the file's text
+ * @param origin {string} the file, for the messages
+ * @return {string} the `<svg>` element, ready to inline
+ * @throws {Error} kind "grimoire" for a file that is not well-formed XML, not
+ *   an SVG, or holds anything outside the allow-list
+ */
+export func cleanSvg(markup as string, origin as string) as string {
+    def r as xml.Reader init xml.reader($markup);
+    def out as list of string;
+    # Depth of a dropped sub-tree, 0 when nothing is being dropped; and whether
+    # the open element takes text alone.
+    def skipping as int init 0;
+    def textOnly as list of bool;
+    def open as list of string;
+    def rootSeen as bool init false;
+    # A file without the SVG namespace is still read as SVG when it is inlined
+    # into HTML, so the namespace it has is the one its elements have to be in.
+    def svgNs as string init SVG_NS;
+    while (true) {
+        def ev as xml.Event init xml.Event{
+            kind: "eof",
+            tag: "",
+            text: "",
+            depth: 0,
+            node: xml.element("x")
+        };
+        try {
+            $ev = xml.next($r);
+        } catch (e) {
+            if (lists.contains(GENERIC_KINDS, $e.kind)) {
+                throw $e;
+            }
+            refuseSvg($origin, "not well-formed XML: " + $e.message);
+        }
+        if ($ev.kind == "eof") {
+            break;
+        }
+        if ($skipping > 0) {
+            if ($ev.kind == "start") {
+                $skipping = $skipping + 1;
+            } elseif ($ev.kind == "end") {
+                $skipping = $skipping - 1;
+            }
+            continue;
+        }
+        if ($ev.kind == "text") {
+            if (len($textOnly) > 0 and $textOnly[len($textOnly) - 1] and
+                not safeCss($ev.text)) {
+                refuseSvg($origin, "a style reaches outside the document");
+            }
+            if (len($textOnly) > 0) {
+                $out[] = html.escape($ev.text);
+            }
+            continue;
+        }
+        if ($ev.kind == "end") {
+            $out[] = "</" + $open[len($open) - 1] + ">";
+            $open = $open[..len($open) - 1];
+            $textOnly = $textOnly[..len($textOnly) - 1];
+            continue;
+        }
+        def e as xml.Value init $ev.node;
+        def ns as string init xml.namespace($e);
+        def name as string init xml.localName($e);
+        if (not $rootSeen) {
+            if (($ns != SVG_NS and $ns != "") or xml.tag($e) != "svg") {
+                refuseSvg($origin, "the root element is not <svg>");
+            }
+            $svgNs = $ns;
+            $rootSeen = true;
+        }
+        if (lists.contains(SVG_EDITOR_NS, $ns) or ($ns == $svgNs and $name == "metadata")) {
+            $skipping = 1;
+            continue;
+        }
+        if (len($textOnly) > 0 and $textOnly[len($textOnly) - 1]) {
+            refuseSvg($origin, "<" + xml.tag($e) + "> inside an element that holds text alone");
+        }
+        if ($ns != $svgNs or xml.tag($e) != $name or not lists.contains(SVG_ELEMENTS, $name)) {
+            refuseSvg($origin, "<" + xml.tag($e) + "> is not allowed");
+        }
+        $out[] = svgStartTag($e, $origin);
+        $open[] = $name;
+        $textOnly[] = lists.contains(SVG_TEXT_ONLY, $name);
+    }
+    return strings.join($out, "");
 }
 
 # shipHighlightGrammar copies Grimoire's own Jennifer highlight.js grammar into
@@ -818,6 +1232,17 @@ func tocFor(c as config.Config, rendered as content.Rendered) {
     return content.tocHtml($rendered.headings, $c.tocDepth);
 }
 
+# renderChapter renders one chapter, naming it in anything the render throws:
+# a duplicate heading id or a cap reached is a fault in that file. The kind is
+# kept.
+func renderChapter(c as config.Config, src as string, source as string) as content.Rendered {
+    try {
+        return content.render(fs.readString($source), $c.highlight, $c.rawHtml);
+    } catch (e) {
+        throw Error{kind: $e.kind, message: $src + ": " + $e.message, file: $src, line: 0, col: 0};
+    }
+}
+
 # renderSlice renders the chapters one worker was given. Which chapters those
 # are is decided up front by `assignWork`, so a worker just walks its own list.
 func renderSlice(
@@ -836,10 +1261,7 @@ func renderSlice(
         def entry as summary.Entry init $pages[$i];
         def source as string init path.join(config.contentDir($c), $entry.src);
         note($c, "  render  " + $entry.src + "  ->  " + $entry.out);
-        def rendered as content.Rendered init content.render(
-            fs.readString($source),
-            $c.highlight,
-            $c.rawHtml);
+        def rendered as content.Rendered init renderChapter($c, $entry.src, $source);
         def root as string init util.relPrefix(util.depthOf($entry.out));
         def view as layout.View init layout.View{
             title: plainTitle(titleFor($entry, $rendered)),
@@ -951,7 +1373,7 @@ export func run(c as config.Config) {
         };
     }
     def entries as list of summary.Entry init summary.load($c.srcDir);
-    def pages as list of summary.Entry init resolvePages($c, $entries);
+    def pages as list of summary.Entry init requirePages($c, $entries);
     # Preprocessors run here, on this task, before anything is spawned: they see
     # the resolved outline, and everything downstream - the render, the search
     # index, the PDF - reads the chapters they hand back rather than the files on
@@ -1036,7 +1458,7 @@ export func run(c as config.Config) {
     # A book whose outline never lands on the site root still needs a landing page,
     # and it is rewritten on every build: the first chapter, the title, or the
     # outline order can all have changed since the last run.
-    if (len($pages) > 0 and not rendersRoot($pages)) {
+    if (not rendersRoot($pages)) {
         $written = $written +
             writeFile(path.join($c.outDir, "index.html"), redirect($c, $pages[0].out));
     }
@@ -1063,7 +1485,6 @@ export func run(c as config.Config) {
         assets: $copied,
         records: len($records),
         written: $written,
-        missing: missingPages($c, $entries),
         warnings: $warnings,
         pdfBytes: $pdfBytes,
         pruned: $pruned
@@ -1080,7 +1501,7 @@ export func run(c as config.Config) {
 export func writePdf(c as config.Config, entries as list of summary.Entry) {
     # `grimoire pdf` builds the same book as `grimoire build`, so the chapters
     # reach the layout through the same preprocessors.
-    $c.contentDir = plugin.preprocess($c, $entries, resolvePages($c, $entries));
+    $c.contentDir = plugin.preprocess($c, $entries, requirePages($c, $entries));
     defer plugin.discard($c, $c.contentDir);
     return layoutPdf($c, $entries);
 }
