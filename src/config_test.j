@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `config.j`, run by `jennifer test src/config_test.j`.
@@ -69,9 +69,6 @@ func testTitleUrlIsReadFromTheHtmlTable() {
 titleUrl = "https://example.com/"
 ').titleUrl,
         "https://example.com/");
-    testing.assertEqual(apply(defaults(), '[html]
-titleUrl = 42
-').titleUrl, "");
 }
 
 func testRawHtmlIsReadFromTheHtmlTable() {
@@ -81,9 +78,6 @@ rawHtml = false
     testing.assertTrue(apply(defaults(), '[html]
 rawHtml = true
 ').rawHtml);
-    testing.assertTrue(apply(defaults(), '[html]
-rawHtml = "no"
-').rawHtml);
 }
 
 func testCleanIsReadFromTheBuildTable() {
@@ -92,9 +86,6 @@ clean = true
 ').clean);
     testing.assertFalse(apply(defaults(), '[build]
 clean = false
-').clean);
-    testing.assertFalse(apply(defaults(), '[build]
-clean = "yes"
 ').clean);
 }
 
@@ -149,46 +140,73 @@ authors = ["Ada", "Grace"]
     testing.assertEqual($c.authors[0], "Ada");
 }
 
-# --- apply: user input is not to be trusted --------------------------
+# --- apply: strict -----------------------------------------------------
 
-func testApplyIgnoresUnknownKeys() {
-    def c as Config init apply(
-        defaults(),
+# A document refused, as kind "config" with the file and the key in the message.
+def struct Refused {
+    kind as string,
+    message as string
+};
+
+func refusal(text as string) {
+    try {
+        applyFrom(defaults(), $text, "book.toml");
+    } catch (e) {
+        return Refused{kind: $e.kind, message: $e.message};
+    }
+    return Refused{kind: "", message: ""};
+}
+
+func assertRefused(text as string, key as string, says as string) {
+    def r as Refused init refusal($text);
+    testing.assertEqual($r.kind, "config");
+    testing.assertContains($r.message, "book.toml: `" + $key + "`");
+    testing.assertContains($r.message, $says);
+}
+
+# A misspelt key that is ignored is a setting the author believes is in force.
+func testAnUnknownKeyOrSectionIsRefused() {
+    assertRefused(
         '[html]
 theme = "nordic"
 noSuchKey = "whatever"
-
-[nosuchtable]
+',
+        "html.noSuchKey",
+        "not a setting Grimoire knows");
+    assertRefused('[nosuchtable]
 x = 1
-');
-    testing.assertEqual($c.theme, "nordic");
+', "nosuchtable", "not a section Grimoire knows");
+    assertRefused('title = "loose"
+', "title", "not a section Grimoire knows");
+    assertRefused('html = 3
+', "html", "must be a table");
 }
 
-# A key of the wrong type keeps the base value rather than aborting a build that
-# would otherwise have succeeded.
-func testApplyKeepsTheDefaultForAWrongType() {
-    def c as Config init apply(
-        defaults(),
+func testAWrongTypeIsRefused() {
+    assertRefused(
         '[html]
 tocDepth = "three"
-
-[search]
+',
+        "html.tocDepth",
+        "must be a whole number, not string");
+    assertRefused('[search]
 enabled = "yes"
-
-[book]
+', "search.enabled", "must be true or false");
+    assertRefused('[book]
 title = 42
-');
-    testing.assertEqual($c.tocDepth, 3);
-    testing.assertTrue($c.search);
-    testing.assertEqual($c.title, "Documentation");
-}
-
-func testApplyDropsNonStringsFromAStringList() {
-    def c as Config init apply(defaults(), '[book]
+', "book.title", "must be a string, not int");
+    assertRefused(
+        '[book]
 authors = ["Ada", 7, "Grace"]
-');
-    testing.assertEqual(len($c.authors), 2);
-    testing.assertEqual($c.authors[1], "Grace");
+',
+        "book.authors",
+        "must be a list of strings");
+    assertRefused('[html]
+titleUrl = 42
+', "html.titleUrl", "must be a string");
+    assertRefused('[build]
+clean = "yes"
+', "build.clean", "must be true or false");
 }
 
 func testApplyOfAnEmptyDocumentChangesNothing() {
@@ -199,13 +217,16 @@ func testApplyOfAnEmptyDocumentChangesNothing() {
 
 # --- apply: enumerated settings --------------------------------------
 
-func testApplyClampsTheColourMode() {
+func testTheColourModeIsOneOfThree() {
     testing.assertEqual(apply(defaults(), '[html]
 mode = "dark"
 ').defaultMode, "dark");
-    testing.assertEqual(apply(defaults(), '[html]
+    assertRefused('[html]
 mode = "chartreuse"
-').defaultMode, "auto");
+', "html.mode", "auto, light, dark");
+    assertRefused('[html]
+mode = "bogus"
+', "html.mode", "not \"bogus\"");
 }
 
 # The dpi a drawn picture's pixels are read at. Only a picture narrower than the
@@ -218,24 +239,23 @@ imageDpi = 192
 ').pdfImageDpi, 192);
 }
 
-# Zero would divide a picture's pixels by nothing. The layout defends itself the
-# same way, but a build should report the configuration it actually used.
-func testApplyClampsAnUnusableImageDpi() {
-    testing.assertEqual(apply(defaults(), '[pdf]
+# Zero would divide a picture's pixels by nothing.
+func testAnUnusableImageDpiIsRefused() {
+    assertRefused('[pdf]
 imageDpi = 0
-').pdfImageDpi, 96);
-    testing.assertEqual(apply(defaults(), '[pdf]
-imageDpi = -300
-').pdfImageDpi, 96);
+', "pdf.imageDpi", "must be 1 to 2400");
+    assertRefused('[pdf]
+imageDpi = -5
+', "pdf.imageDpi", "not -5");
 }
 
-func testApplyClampsThePaperSize() {
+func testThePaperSizeIsA4OrLetter() {
     testing.assertEqual(apply(defaults(), '[pdf]
 paper = "letter"
 ').pdfPaper, "letter");
-    testing.assertEqual(apply(defaults(), '[pdf]
+    assertRefused('[pdf]
 paper = "a3"
-').pdfPaper, "a4");
+', "pdf.paper", "a4, letter");
 }
 
 func testApplyAcceptsEveryColumnPosition() {
@@ -247,29 +267,48 @@ tocPosition = "off"
     testing.assertEqual($c.tocPosition, "off");
 }
 
-func testApplyClampsAnUnknownColumnPosition() {
-    def c as Config init apply(
-        defaults(),
-        '[html]
+func testAnUnknownColumnPositionIsRefused() {
+    assertRefused('[html]
 navPosition = "sideways"
+', "html.navPosition", "left, right, off");
+    assertRefused('[html]
 tocPosition = "middle"
-');
-    testing.assertEqual($c.navPosition, "left");
-    testing.assertEqual($c.tocPosition, "right");
+', "html.tocPosition", "left, right, off");
 }
 
 # --- apply: numeric bounds -------------------------------------------
 
-func testApplyClampsTocDepthToItsRange() {
+func testNumbersOutsideTheirRangeAreRefused() {
     testing.assertEqual(apply(defaults(), '[html]
-tocDepth = 0
-').tocDepth, 1);
-    testing.assertEqual(apply(defaults(), '[html]
-tocDepth = 9
+tocDepth = 6
 ').tocDepth, 6);
-    testing.assertEqual(apply(defaults(), '[html]
+    assertRefused('[html]
+tocDepth = 0
+', "html.tocDepth", "must be 1 to 6");
+    assertRefused('[html]
+tocDepth = 9
+', "html.tocDepth", "not 9");
+    assertRefused('[html]
 tocDepth = -5
-').tocDepth, 1);
+', "html.tocDepth", "not -5");
+    assertRefused('[search]
+bodyChars = -1
+', "search.bodyChars", "must be 120 or more");
+    assertRefused('[build]
+jobs = -3
+', "build.jobs", "must be 0 or more");
+    assertRefused('[pdf]
+bookmarkLevel = 7
+', "pdf.bookmarkLevel", "must be 0 to 6");
+}
+
+func testANameThatNamesNothingIsRefused() {
+    assertRefused('[book]
+src = ""
+', "book.src", "must not be empty");
+    assertRefused('[build]
+out = " "
+', "build.out", "must not be empty");
 }
 
 # On by default: the two machine-readable files cost a re-encoding of what the
@@ -285,10 +324,10 @@ enabled = true
 ').agents);
 }
 
-func testApplyEnforcesASearchBodyFloor() {
-    testing.assertEqual(apply(defaults(), '[search]
+func testTheSearchBodyHasAFloor() {
+    assertRefused('[search]
 bodyChars = 10
-').searchBodyChars, 120);
+', "search.bodyChars", "120 or more");
     testing.assertEqual(apply(defaults(), '[search]
 bodyChars = 400
 ').searchBodyChars, 400);
@@ -325,6 +364,7 @@ func decodeBrokenToml() {
 # docblock on `apply` says.
 func testApplyThrowsOnADocumentThatDoesNotParse() {
     testing.assertThrows("decodeBrokenToml", "toml");
+    testing.assertContains(refusal("[unclosed\nkey = ").message, "book.toml: ");
 }
 
 # --- load ------------------------------------------------------------
@@ -377,16 +417,16 @@ title = "Moved"
 # does not exist sat in it unnoticed.
 func testAPluginDatetimeSettingCrossesAsText() {
     def doc as toml.Value init toml.decode("at = 1979-05-27T07:32:00Z\n");
-    testing.assertEqual(jsonOf($doc, "/at"), '"1979-05-27T07:32:00Z"');
+    testing.assertEqual(jsonOf($doc, "/at", []), '"1979-05-27T07:32:00Z"');
 }
 
 # A local date, time or date-time has no offset, so it crosses as its TOML text.
 func testAPluginLocalDateSettingCrossesAsText() {
     def doc as toml.Value init toml.decode(
         "d = 0979-05-07\nt = 07:32:00.25\ndt = 1979-05-27T07:32:00\n");
-    testing.assertEqual(jsonOf($doc, "/d"), '"0979-05-07"');
-    testing.assertEqual(jsonOf($doc, "/t"), '"07:32:00.25"');
-    testing.assertEqual(jsonOf($doc, "/dt"), '"1979-05-27T07:32:00"');
+    testing.assertEqual(jsonOf($doc, "/d", []), '"0979-05-07"');
+    testing.assertEqual(jsonOf($doc, "/t", []), '"07:32:00.25"');
+    testing.assertEqual(jsonOf($doc, "/dt", []), '"1979-05-27T07:32:00"');
 }
 
 func testAPointerKeyEscapesInTheOrderTheStandardSays() {
@@ -494,4 +534,65 @@ func testGeneratedDirIsInTheScratchTreeOnly() {
     $c.contentDir = "/tmp/grimoire-content-1";
     testing.assertEqual(generatedDir($c), "/tmp/grimoire-content-1/_generated");
     testing.assertEqual(generatedName(), "_generated");
+}
+
+# --- plugin tables: Grimoire's own keys ------------------------------
+
+# `module` and `timeout` say how a plugin runs, so they are read here and kept
+# out of the settings the plugin receives; its own keys go through untouched.
+func testAPluginTableMayNameAModule() {
+    def c as Config init apply(
+        defaults(),
+        '[preprocessor.mine]
+module = "tools/mine.j"
+style = "dark"
+
+[renderer.slow]
+command = "./tools/slow"
+timeout = 30
+');
+    testing.assertEqual($c.preprocessors[0].module, "tools/mine.j");
+    testing.assertEqual($c.preprocessors[0].timeout, 600);
+    testing.assertEqual($c.preprocessors[0].settings, '{"style":"dark"}');
+    testing.assertEqual($c.renderers[0].module, "");
+    testing.assertEqual($c.renderers[0].timeout, 30);
+    testing.assertEqual($c.renderers[0].settings, '{"command":"./tools/slow"}');
+}
+
+func testAPluginTableIsCheckedForGrimoiresKeys() {
+    assertRefused(
+        '[preprocessor.mine]
+module = "tools/mine"
+',
+        "preprocessor.mine.module",
+        "must name a `.j` file");
+    assertRefused(
+        '[preprocessor.mine]
+module = "tools/mine.j"
+command = "./tools/mine"
+',
+        "preprocessor.mine",
+        "a module or a program");
+    assertRefused(
+        '[preprocessor.mine]
+module = "tools/mine.j"
+args = ["-v"]
+',
+        "preprocessor.mine",
+        "a module or a program");
+    assertRefused('[renderer.slow]
+timeout = -1
+', "renderer.slow.timeout", "must be 0 or more");
+    assertRefused(
+        '[renderer.slow]
+args = ["-v", 2]
+',
+        "renderer.slow.args",
+        "must be a list of strings");
+    assertRefused('[renderer.slow]
+command = ""
+', "renderer.slow.command", "must not be empty");
+    assertRefused('[renderer]
+slow = 1
+', "renderer.slow", "must be a table");
 }

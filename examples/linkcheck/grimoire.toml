@@ -19,9 +19,9 @@ title = "Every Link Checked"
 description = "A book whose cross-references are verified on every build."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [renderer.linkcheck]

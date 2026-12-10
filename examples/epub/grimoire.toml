@@ -17,9 +17,9 @@ title = "Field Guide"
 description = "Two chapters, a picture and a cover, as a site and as an EPUB."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [renderer.epub]

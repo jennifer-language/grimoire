@@ -17,9 +17,9 @@ title = "A Book With Words In It"
 description = "Three chapters and a glossary that links itself."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [preprocessor.glossary]

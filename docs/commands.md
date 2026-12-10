@@ -48,8 +48,8 @@ grimoire build --clean
 
 `--clean` empties the output directory before building, so a chapter deleted
 from the book stops being published. It keeps top-level dotfiles and refuses
-outright to empty a filesystem root, the working directory, or anything holding
-the sources - see
+outright to empty a filesystem root, the working directory or the home
+directory or anything holding either, or anything holding the sources - see
 [Configuration](configuration.md#emptying-the-output-directory) for the whole
 rule and for `[build] clean`, which is where the setting belongs once a book has
 decided. `--no-clean` is how a single run opts out of that setting.
@@ -70,9 +70,10 @@ landing page - back to the site the book belongs to. An empty value is a value:
 See [Configuration](configuration.md#where-the-title-links) for the shape of URL
 that belongs there.
 
-The exit status is `1` when the outline names a chapter with no file behind it -
-the rest of the book still builds, and the missing entries are reported on
-stderr.
+A build stops, with status `1` and nothing written, when the outline names a
+chapter with no file behind it (all of them are listed), when there is no
+chapter at all, and when a flag value is outside what it allows: `--jobs -3`,
+`--image-dpi -5`, `--mode bogus`, `--nav sideways`.
 
 ## `grimoire pdf`
 
@@ -208,7 +209,11 @@ grimoire init my-book
 
 Existing files are never overwritten. Running it twice is safe: the second run
 reports each file it kept, which also makes it a way to add the pieces you
-deleted back.
+deleted back. The last line is what to run next, from where you are:
+
+```
+next: cd my-book && grimoire build && grimoire serve
+```
 
 ## `grimoire themes`
 
@@ -217,25 +222,28 @@ List the built-in themes with a one-line description of each. See
 
 ## `grimoire plugins`
 
-List the programs this book would run, and where each one comes from, without
+List the plugins this book would run, and where each one comes from, without
 building anything:
 
 ```
 $ grimoire plugins
-Programs this book runs, from grimoire.toml:
+Plugins this book runs, from grimoire.toml:
 
-  preprocessor  include  ->  /opt/grimoire/plugins/grimoire-include  (ships with Grimoire)
-  renderer      epub     ->  /home/you/book/tools/grimoire-epub      (in this book)
-  renderer      feed     ->  /usr/local/bin/grimoire-feed            (found on PATH)
+  preprocessor  include  ->  /opt/grimoire/plugins/include.j       (ships with Grimoire, module)
+  preprocessor  mermaid  ->  /home/you/book/tools/mermaid.j        (in this book, module)
+  renderer      epub     ->  /home/you/book/tools/grimoire-epub    (in this book)
+  renderer      feed     ->  /usr/local/bin/grimoire-feed          (found on PATH)
 
 Each one runs with your permissions and can do anything you can.
-Nothing is discovered: every program above is named in the file.
+Nothing is discovered: every plugin above is named in the file.
 ```
 
-A table name says nothing about which program answers to it: a bare name is
-looked for beside Grimoire and then on `PATH`, and a `command` with a separator
-in it is a path. This is the step before building somebody else's book - the one
-thing a build does that reading the repository does not show you.
+A table name says nothing about which code answers to it: a shipped plugin is
+its module beside Grimoire, `module` names a module, a bare `command` is looked
+for beside Grimoire and then on `PATH`, and a `command` with a separator in it
+is a path. `module` marks a plugin loaded into the build; the others are
+programs. This is the step before building somebody else's book - the one thing
+a build does that reading the repository does not show you.
 
 The fourth answer is `(not found)`, which is a build that will stop when it gets
 there.
@@ -255,11 +263,12 @@ building docs -> site (theme grimoire, 13 chapters, 1 job)
   ...
   assets  stylesheet, runtime, search index
   copied  2 files from docs
-  plugin  renderer sitemap  ->  /opt/grimoire/plugins/grimoire-sitemap
+  plugin  renderer sitemap  ->  /opt/grimoire/plugins/sitemap.j  (module)
   render  sitemap  ->  sitemap.xml
 ```
 
-A `plugin` line names the program by its real path, immediately before it runs.
+A `plugin` line names the module or the program by its real path, and how it
+runs, immediately before it runs.
 `grimoire plugins` is the same information without the build.
 
 Chapters render in parallel, so with the default `--jobs` the lines arrive in
@@ -269,6 +278,6 @@ you want outline order.
 `--verbose` and `--quiet` are not exclusive: verbose adds progress, quiet
 suppresses the closing summary. Passing both gives progress and no summary.
 
-`--quiet` suppresses output, never the answer. A build whose outline names a
-chapter with no file behind it still warns on stderr and still exits non-zero,
-because that status is the whole reason a script runs the build at all.
+`--quiet` suppresses output, never the answer. A build that fails still says why
+on stderr and still exits non-zero, because that status is the whole reason a
+script runs the build at all.

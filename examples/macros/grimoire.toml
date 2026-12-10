@@ -16,9 +16,9 @@ title = "Written Once"
 description = "A book whose version number lives in one place."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [preprocessor.macros]

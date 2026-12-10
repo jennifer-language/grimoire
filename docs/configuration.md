@@ -7,9 +7,24 @@ a directory of Markdown files builds with no configuration file at all. Point
 Two rules hold throughout:
 
 - **A command-line flag wins over the file**, so a one-off build needs no edit.
-- **A key of the wrong type keeps its default** rather than failing the build,
-  and an unknown key is ignored. A half-written table degrades to the defaults
-  instead of aborting a build that would otherwise have succeeded.
+- **The file is checked before anything is built.** Each of these stops the
+  build with an error naming the file and the key:
+
+| Refused | Example |
+| - | - |
+| a section or key Grimoire does not know | `[nosuch]`, `[html] noSuchKey = 1`, `[build] src = "docs"` |
+| a value of another type | `tocDepth = "three"`, `authors = ["Ada", 7]` |
+| a value outside the setting's range or set | `mode = "bogus"`, `paper = "a3"`, `tocDepth = -5`, `bodyChars = -1` |
+| an empty name | `src = ""`, `out = " "` |
+| a theme that is not shipped or a theme file that does not load | `theme = "nosuch"` |
+| an interface language with no strings | `language = "sv"` without `[html] uiLanguage` |
+
+```
+grimoire: grimoire.toml: `html.mode` must be one of auto, light, dark, not "bogus"
+```
+
+A flag is checked the same way: `--jobs -3`, `--image-dpi -5`, `--mode bogus`,
+`--nav sideways` and `--paper a3` are errors naming the flag.
 
 ## The whole file
 
@@ -28,6 +43,7 @@ src = "docs"
 out = "site"
 clean = false           # true empties the output directory first
 jobs = 0                # 0 = one render task per CPU
+dotfiles = []           # dotfiles under src to publish, such as ".well-known"
 
 [html]
 theme = "grimoire"
@@ -95,12 +111,13 @@ Every non-Markdown file under `src` is copied into the site at the same path, so
 images and downloads sit beside the pages that use them. **`src = "."` is
 allowed** - a project whose repository root *is* the book writes it - and it is
 worth knowing what a whole repository then publishes: everything that is not
-Markdown, dotfiles included. Three things are never copied, whatever `src` is:
+Markdown. These are never copied, whatever `src` is:
 
 | | |
 | - | - |
 | the output directory | so a build never copies the last build into this one |
-| version control metadata | `.git`, `.hg`, `.svn`, `.bzr`, `.jj`, `.sl` - never a book's asset, and a published `.git` is the whole history and any credential in its config. `.github` is not version control and is copied |
+| version control metadata | `.git`, `.hg`, `.svn`, `.bzr`, `.jj`, `.sl` - never a book's asset, and a published `.git` is the whole history and any credential in its config |
+| dotfiles | a file or directory whose name begins with a dot, at any depth: `.env`, `.secret/id_rsa`, `img/.DS_Store`. `[build] dotfiles` lists the ones to publish (`.well-known`, `.nojekyll`); version control metadata stays out even when listed |
 | the manifest this build read | `grimoire.toml` is Grimoire's input, not the book's content |
 
 Files a preprocessor generates are copied too, under `_generated/` in the site
@@ -137,6 +154,12 @@ authorsLabel = ""                     # -> Ada Lovelace, Grace Hopper
 | `out` | string | `"site"` | where the site is written |
 | `clean` | bool | `false` | empty the output directory before building |
 | `jobs` | int | `0` | chapters rendered in parallel; `0` means one task per CPU |
+| `dotfiles` | list of string | `[]` | paths under `src` that begin with a dot, or lie under a directory that does, to publish all the same; a directory covers everything in it |
+
+```toml
+[build]
+dotfiles = [".well-known", ".nojekyll"]
+```
 
 `jobs` above the chapter count simply idles the extra workers. See
 [Performance](performance.md) for what raising it actually buys.
@@ -180,13 +203,14 @@ Grimoire does put there comes from the source tree and is copied in again by the
 same build.
 
 **What a prune refuses.** Emptying a directory is the one thing a build does that
-running it again will not undo, so three configurations are rejected outright
+running it again will not undo, so these configurations are rejected outright
 rather than obeyed:
 
 | | |
 | - | - |
 | a filesystem root | `out = "/"` |
-| the working directory | `--out .`, usually meant as `--out ./site` |
+| the working directory, or a directory holding it | `--out .`, usually meant as `--out ./site`; `--out ..` from a subdirectory |
+| the home directory, or a directory holding it | `--out ~` |
 | anything holding the sources | `out = "."` with `src = "docs"`, or `out` and `src` the same |
 
 Each of those is a plausible slip rather than a hypothesis, and each would delete
@@ -208,13 +232,13 @@ and a reader who reloaded at the wrong moment would get a 404 rather than a page
 
 | Key | Type | Default | Meaning |
 | --- | ---- | ------- | ------- |
-| `theme` | string | `"grimoire"` | one of the [eleven themes](themes.md), where an unknown name falls back to `grimoire`; or a path ending in `.toml` to a [theme file](themes.md#custom-themes), relative to `grimoire.toml` |
+| `theme` | string | `"grimoire"` | one of the [eleven themes](themes.md), where an unknown name is an error; or a path ending in `.toml` to a [theme file](themes.md#custom-themes), relative to `grimoire.toml` |
 | `mode` | string | `"auto"` | the colour mode a first-time reader gets: `auto`, `light`, `dark` |
 | `uiLanguage` | string | from `book.language` | the language Grimoire's own words are printed in, when it differs from the book's |
 | `rawHtml` | bool | `true` | emit a hand-written HTML block from the Markdown as written; `false` escapes it. [MathML](plugins.md#mathml) is drawn either way |
 | `navPosition` | string | `"left"` | which side the book-contents sidebar sits on: `left`, `right`, `off` |
 | `tocPosition` | string | `"right"` | which side the on-this-page column sits on: `left`, `right`, `off` |
-| `tocDepth` | int | `3` | deepest heading level in the per-page contents; clamped to 1-6 |
+| `tocDepth` | int | `3` | deepest heading level in the per-page contents, 1 to 6 |
 | `sectionNumbers` | bool | `true` | number the chapters in the sidebar |
 | `footer` | string | the Grimoire credit | HTML placed in the page footer; `""` for no footer |
 | `titleUrl` | string | `""` | where the title in the top bar links; `""` is the book's own landing page |
@@ -372,9 +396,9 @@ label on the copy-code button - and they follow `book.language`:
 | `ru` Russian | `zh` Chinese | `en` English | |
 
 A region is read as its base language, so `pt-BR` gets Portuguese and `de-AT`
-German. A book in a language not on that list still builds - the interface stays
-English, and the build says so once on stderr rather than filling the page with
-untranslated key names.
+German. A book in a language not on that list sets `[html] uiLanguage` to one
+that is, `"en"` for English; without it the build stops and lists the languages
+there are.
 
 `book.language` does one other thing: it picks the stop list the keyword pass
 uses, which is nine of these eleven languages. See `keywords` below.
@@ -408,6 +432,15 @@ is fine:
 ```toml
 logo = "../assets/wordmark.svg"
 ```
+
+An inlined SVG runs with the page's origin, so it is parsed as XML and written
+out again from an allow-list:
+
+| | |
+| - | - |
+| kept | shapes, text, gradients, patterns, clipping, masks, markers, the common filter primitives, presentation and accessibility attributes, `data-*`, and `href` to a fragment (`#id`) on `use`, gradients, patterns, `textPath` and `filter` |
+| dropped | `metadata`, and the namespaces of Inkscape, Sodipodi, RDF, Creative Commons, Dublin Core, Illustrator and Sketch |
+| an error naming the file | anything else: `script`, `foreignObject`, `a`, `image`, `animate`, `set`, an `on...` attribute, a link that is not a fragment, a `url()` or a style that reaches outside the document, an element inside `title`, `desc` or `style`, and a file that is not well-formed XML with an `<svg>` root |
 
 `favicon` is resolved the same way. A file inside `src` is copied with the rest
 of the tree and linked where it sits; one outside it is copied to
@@ -591,7 +624,7 @@ bump on a CDN is exactly the kind of change that breaks a language grammar.
 | Key | Type | Default | Meaning |
 | --- | ---- | ------- | ------- |
 | `enabled` | bool | `true` | build the search index and ship the search UI |
-| `bodyChars` | int | `1200` | body text kept per indexed section; floored at 120 |
+| `bodyChars` | int | `1200` | body text kept per indexed section, 120 or more |
 
 Indexing is per **section**, not per page, so a hit lands on the paragraph rather
 than at the top of a long chapter. `bodyChars` trades index size against how
@@ -629,8 +662,8 @@ little, since the Markdown is right there and `grep` beats any index; the
 audience is the published book, where the alternative is fetching every page to
 re-derive what the build already knew.
 
-Drafts are left out, and so is any chapter whose source is missing. A link in
-`llms.txt` is meant to be followed, so a dead one is worse than a short list.
+Drafts are left out. A link in `llms.txt` is meant to be followed; a chapter
+whose source is missing stops the build before anything is written.
 
 ## `[pdf]`
 
@@ -639,11 +672,11 @@ Drafts are left out, and so is any chapter whose source is missing. A link in
 | `enabled` | bool | `false` | `grimoire build` also renders the PDF |
 | `output` | string | `"book.pdf"` | the PDF path, relative to `build.out` |
 | `paper` | string | `"a4"` | `a4` or `letter` |
-| `bookmarkLevel` | int | `3` | bookmark headings down to this level; `0` disables the outline |
+| `bookmarkLevel` | int | `3` | bookmark headings down to this level, 0 to 6; `0` disables the outline |
 | `pageNumbers` | bool | `false` | print `page/total` at the outside edge of every page footer |
 | `footerLeft` | string | `""` | a template for the other side of that footer; `""` leaves it empty |
 | `titlePage` | bool | `true` | open the book with a title page; off starts it at the first chapter |
-| `imageDpi` | int | `96` | the resolution a drawn picture's pixels are read at |
+| `imageDpi` | int | `96` | the resolution a drawn picture's pixels are read at, 1 to 2400 |
 | `exclude` | list of string | `[]` | chapters to leave out of the PDF; the site still carries them |
 
 `enabled` is what `--pdf` sets, and `grimoire pdf` renders the PDF regardless of
@@ -691,14 +724,14 @@ resolution: 96 puts a 480-pixel-wide screenshot in a 360-point box, 192 puts the
 same screenshot in half that. It only has the last word on a picture narrower
 than the text column, because a wider one is scaled down to the column whatever
 its dpi - so raising it is how a small diagram stops filling the measure, and
-lowering it is how one stops being a postage stamp. A value below 1 falls back to
-96. An SVG cannot be drawn, so **a PNG of the same name beside it is drawn
+lowering it is how one stops being a postage stamp. An SVG cannot be drawn, so **a PNG of the same name beside it is drawn
 instead**: `![Flow](art/flow.svg)` prints `art/flow.png` when there is one, which
 is how a book shows a vector on the site and a picture on paper from one link. A
 file a preprocessor generated is looked for where it was written, with the same
-rule. Everything else keeps its alt text: an image inline in a sentence, an SVG
-with no PNG beside it, a format the PDF cannot carry, a file that is not in the
-source tree, and a picture on another host, which is not fetched.
+rule. A PNG or JPEG the book names that is not there, or that the PDF cannot
+read, stops the build with the chapter and the target. Everything else keeps its
+alt text: an image inline in a sentence, an SVG with no PNG beside it, and a
+picture on another host, which is not fetched.
 
 `exclude` names chapters that belong on the site but not on paper. Each entry is
 a source path relative to `src`; one ending in `/` excludes everything beneath

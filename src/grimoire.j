@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Grimoire - build a documentation website, and a printable PDF, from a
@@ -28,6 +28,7 @@ use path;
 use time;
 use convert;
 use strings;
+use regex;
 
 import "args.j" as args;
 import "./config.j" as config;
@@ -124,7 +125,7 @@ func imageDpiFlag(p as args.Parser) {
 }
 
 func buildParser() {
-    def p as args.Parser init commonFlags(args.parser("build", "Build the site"));
+    def p as args.Parser init commonFlags(args.parser("grimoire build", "Build the site"));
     $p = args.flag($p, "theme", "t", "", "theme name (overrides the config)");
     $p = args.flag($p, "mode", "m", "", "default colour mode: auto, light, or dark");
     $p = columnFlags($p);
@@ -140,14 +141,18 @@ func buildParser() {
 }
 
 func pdfParser() {
-    def p as args.Parser init commonFlags(args.parser("pdf", "Render the book to PDF only"));
+    def p as args.Parser init commonFlags(args.parser(
+        "grimoire pdf",
+        "Render the book to PDF only"));
     $p = args.flag($p, "output", "", "", "PDF path, relative to the output directory");
     $p = args.flag($p, "paper", "", "", "page size: a4 or letter");
     return imageDpiFlag($p);
 }
 
 func serveParser() {
-    def p as args.Parser init commonFlags(args.parser("serve", "Build, then serve the site"));
+    def p as args.Parser init commonFlags(args.parser(
+        "grimoire serve",
+        "Build, then serve the site"));
     $p = args.flag($p, "addr", "a", DEFAULT_ADDR, "address to listen on");
     $p = args.boolFlag($p, "no-build", "", "serve what is already in the output directory");
     $p = args.boolFlag($p, "watch", "w", "rebuild whenever a source file changes");
@@ -162,7 +167,7 @@ func serveParser() {
 }
 
 func initParser() {
-    def p as args.Parser init args.parser("init", "Write a starter book into a directory");
+    def p as args.Parser init args.parser("grimoire init", "Write a starter book into a directory");
     $p = args.positionalOpt($p, "dir", ".", "directory to initialise (default: the current one)");
     return $p;
 }
@@ -171,8 +176,8 @@ func initParser() {
 # run, so a flag that changed the build would make it report something else.
 func pluginsParser() {
     def p as args.Parser init args.parser(
-        "plugins",
-        "List the programs this book runs, and where each one comes from");
+        "grimoire plugins",
+        "List the plugins this book runs, and where each one comes from");
     return args.flag($p, "config", "c", DEFAULT_CONFIG, "path to grimoire.toml");
 }
 
@@ -188,32 +193,33 @@ func parser() {
         $p,
         "themes",
         "List the built-in themes",
-        args.parser("themes", "List the built-in themes"));
-    $p = args.command($p, "plugins", "List the programs this book runs", pluginsParser());
+        args.parser("grimoire themes", "List the built-in themes"));
+    $p = args.command($p, "plugins", "List the plugins this book runs", pluginsParser());
     $p = args.command($p, "init", "Write a starter book into a directory", initParser());
     return $p;
 }
 
 # --- configuration --------------------------------------------------
 
-# warn reports a problem that does not stop the build: a chapter in the outline
-# with no file behind it, a theme name that does not resolve, a flag value
-# outside the set it allows.
+# warn reports a problem that does not stop the build: a renderer's own
+# warning, a plugin from outside the book.
 func warn(message as string) {
     io.eprintf("grimoire: %s\n", $message);
 }
 
-# position reads one of the two column-placement flags. A `grimoire.toml` key of
-# the wrong shape quietly keeps the default, which is the right stance for a file
-# that may be half written - but a flag was typed just now, by someone watching,
-# so a value outside the set says so before falling back.
-func position(r as args.Result, name as string, deflt as string) {
+# refuseFlag stops the command over a flag value it cannot use, as the
+# configuration file does over a key: kind "config", naming the flag.
+func refuseFlag(name as string, message as string) {
+    throw Error{kind: "config", message: "--" + $name + ": " + $message, file: "", line: 0, col: 0};
+}
+
+# position reads one of the two column-placement flags.
+func position(r as args.Result, name as string) as string {
     def value as string init args.asString($r, $name);
-    if (config.validPosition($value)) {
-        return $value;
+    if (not config.validPosition($value)) {
+        refuseFlag($name, "no such position " + $value + " (left, right, or off)");
     }
-    warn("--" + $name + ": no such position " + $value + " (left, right, or off); using " + $deflt);
-    return $deflt;
+    return $value;
 }
 
 # configure loads the config file named on the command line and layers the
@@ -246,24 +252,40 @@ func configure(r as args.Result, appDir as string) {
     }
     if (args.has($r, "mode")) {
         $c.defaultMode = args.asString($r, "mode");
+        if (not config.validMode($c.defaultMode)) {
+            refuseFlag("mode", "no such mode " + $c.defaultMode + " (auto, light, or dark)");
+        }
     }
     if (args.has($r, "nav")) {
-        $c.navPosition = position($r, "nav", $c.navPosition);
+        $c.navPosition = position($r, "nav");
     }
     if (args.has($r, "toc")) {
-        $c.tocPosition = position($r, "toc", $c.tocPosition);
+        $c.tocPosition = position($r, "toc");
     }
     if (args.has($r, "output")) {
         $c.pdfOutput = args.asString($r, "output");
+        if (strings.trim($c.pdfOutput) == "") {
+            refuseFlag("output", "must not be empty");
+        }
     }
     if (args.has($r, "paper")) {
         $c.pdfPaper = args.asString($r, "paper");
+        if (not config.validPaper($c.pdfPaper)) {
+            refuseFlag("paper", "no such paper size " + $c.pdfPaper + " (a4 or letter)");
+        }
     }
-    # Through the same clamp the file goes through, so `--image-dpi 0` means what
-    # `imageDpi = 0` means rather than reaching the layout as a division by
-    # nothing.
+    # 0, the flag's default, keeps what the configuration says.
     if (args.has($r, "image-dpi")) {
-        $c.pdfImageDpi = config.usableDpi(args.asInt($r, "image-dpi"));
+        def dpi as int init args.asInt($r, "image-dpi");
+        if ($dpi < 0 or $dpi > config.maxDpi()) {
+            refuseFlag(
+                "image-dpi",
+                "must be 1 to " + convert.toString(config.maxDpi()) + " (0 keeps the configured" +
+                    " value), not " + convert.toString($dpi));
+        }
+        if ($dpi > 0) {
+            $c.pdfImageDpi = $dpi;
+        }
     }
     if (args.has($r, "pdf")) {
         $c.pdf = true;
@@ -296,6 +318,9 @@ func configure(r as args.Result, appDir as string) {
     }
     if (args.has($r, "jobs")) {
         $c.jobs = args.asInt($r, "jobs");
+        if ($c.jobs < 0) {
+            refuseFlag("jobs", "must be 0 (one per CPU) or more, not " + convert.toString($c.jobs));
+        }
     }
     if (args.has($r, "ui-language")) {
         $c.uiLanguage = args.asString($r, "ui-language");
@@ -311,33 +336,44 @@ func configure(r as args.Result, appDir as string) {
     return $c;
 }
 
+# checkTheme stops the command over a theme it cannot draw, before anything is
+# rendered: a theme file is read now, so a broken one is reported with the file
+# and the problem, and a name that is no shipped theme is refused rather than
+# drawn as another.
 func checkTheme(c as config.Config) {
-    # A theme file is read now, so a broken one stops the command before
-    # anything is rendered, with the file and the problem in the message.
     if (themefile.isFile($c.theme)) {
         theme.resolve($c.theme);
         return;
     }
     if (not theme.has($c.theme)) {
-        warn("unknown theme " + $c.theme + "; using " + theme.fallback() +
-            " (see: grimoire themes)");
+        throw Error{
+            kind: "config",
+            message: "html.theme: no theme named " + $c.theme + " (see: grimoire themes)",
+            file: "",
+            line: 0,
+            col: 0
+        };
     }
 }
 
-# checkLanguage says so when Grimoire has no strings of its own in the book's
-# language. Not an error: the book still builds, with English furniture around
-# the author's own text, which is the only sensible fallback.
+# checkLanguage stops the command when Grimoire has no strings of its own in the
+# interface language. That follows `book.language` unless `html.uiLanguage` or
+# `--ui-language` sets it, so a book in a language without a catalog says which
+# one its furniture is to be in rather than getting English it did not ask for.
 func checkLanguage(c as config.Config) {
     if (not locale.has($c.uiLanguage)) {
-        warn("no interface strings for " + $c.uiLanguage + "; using English (have: " +
-            strings.join(locale.names(), ", ") + ")");
+        throw Error{
+            kind: "config",
+            message: "no interface strings for " + $c.uiLanguage + " (have: " +
+                strings.join(locale.names(), ", ") + "); set html.uiLanguage to one of them",
+            file: "",
+            line: 0,
+            col: 0
+        };
     }
 }
 
-func reportMissing(report as build.Report) {
-    for (def src in $report.missing) {
-        warn("outline entry has no source file: " + $src);
-    }
+func reportWarnings(report as build.Report) {
     for (def note in $report.warnings) {
         warn($note);
     }
@@ -366,20 +402,6 @@ func humanBytes(n as int) {
 
 # --- commands -------------------------------------------------------
 
-# buildStatus is the exit status a finished build has earned: non-zero when the
-# outline named a chapter with no file behind it.
-#
-# It reads the report and nothing else, and it is called before `--quiet`
-# returns. Deciding the status below the summary instead would report success to
-# a quiet build with chapters missing - the one condition the status exists to
-# signal, and `--quiet` is the flag a CI job reaches for.
-func buildStatus(report as build.Report) {
-    if (len($report.missing) > 0) {
-        return 1;
-    }
-    return 0;
-}
-
 func runBuild(r as args.Result, appDir as string) {
     def c as config.Config init configure($r, $appDir);
     checkTheme($c);
@@ -387,10 +409,9 @@ func runBuild(r as args.Result, appDir as string) {
     def started as time.Time init time.now();
     def report as build.Report init build.run($c);
     def elapsed as int init time.milliseconds(time.sub(time.now(), $started));
-    reportMissing($report);
-    def status as int init buildStatus($report);
+    reportWarnings($report);
     if (args.has($r, "quiet")) {
-        return $status;
+        return 0;
     }
     io.printf(
         "built %d pages into %s/ (%s, %d assets) in %d ms\n",
@@ -414,7 +435,7 @@ func runBuild(r as args.Result, appDir as string) {
             path.join($c.outDir, $c.pdfOutput),
             humanBytes($report.pdfBytes));
     }
-    return $status;
+    return 0;
 }
 
 func runPdf(r as args.Result, appDir as string) {
@@ -441,7 +462,7 @@ func runServe(r as args.Result, appDir as string) {
         checkTheme($c);
         checkLanguage($c);
         def report as build.Report init build.run($c);
-        reportMissing($report);
+        reportWarnings($report);
         io.printf("built %d pages into %s/\n", $report.pages, $c.outDir);
     }
     if (not fs.isDir($c.outDir)) {
@@ -453,10 +474,7 @@ func runServe(r as args.Result, appDir as string) {
     def live as bool init args.has($r, "watch") and not args.has($r, "no-reload");
     if (args.has($r, "watch")) {
         io.printf("%s\n", watch.notice($c, $live));
-        def configPath as string init args.asString($r, "config");
-        spawn {
-            return watch.run($c, $configPath);
-        };
+        return watch.run($c, args.asString($r, "config"), args.asString($r, "addr"), $live);
     }
     return serve.run($c.outDir, args.asString($r, "addr"), $live);
 }
@@ -478,12 +496,12 @@ func runPlugins(r as args.Result, appDir as string) {
         io.printf("  [preprocessor.include]\n  [renderer.sitemap]\n");
         return 0;
     }
-    io.printf("Programs this book runs, from %s:\n\n", args.asString($r, "config"));
+    io.printf("Plugins this book runs, from %s:\n\n", args.asString($r, "config"));
     for (def line in plugin.listing($found)) {
         io.printf("  %s\n", $line);
     }
     io.printf("\nEach one runs with your permissions and can do anything you can.\n");
-    io.printf("Nothing is discovered: every program above is named in the file.\n");
+    io.printf("Nothing is discovered: every plugin above is named in the file.\n");
     return 0;
 }
 
@@ -585,9 +603,10 @@ bodyChars = 1200
 [agents]
 enabled = true
 
-# A program run over the book before it renders, and one run over the site after
-# it. Named here, found on PATH as grimoire-NAME unless command says otherwise,
-# and given the whole book as JSON on stdin. Nothing runs that is not listed.
+# A plugin run over the book before it renders, and one run over the site after
+# it. Named here; the ones that ship with Grimoire are found by name, a module
+# of your own is named with module = "tools/NAME.j", and a program with
+# command = "./tools/NAME". Nothing runs that is not listed.
 # [preprocessor.include]
 # [renderer.sitemap]
 
@@ -668,6 +687,24 @@ func writeIfAbsent(target as string, body as string) {
     return true;
 }
 
+# shellWord quotes a path for a command line a reader will paste, when it holds
+# anything a shell would read as more than one word.
+func shellWord(text as string) as string {
+    if (regex.matches('^[A-Za-z0-9_./@%+=:,-]+$', $text)) {
+        return $text;
+    }
+    return "'" + strings.replace($text, "'", "'\\''") + "'";
+}
+
+# nextSteps is the line `init` ends with: the commands that build and preview
+# the new book, starting from the directory `init` ran in.
+func nextSteps(dir as string) as string {
+    if (path.clean($dir) == ".") {
+        return "next: grimoire build && grimoire serve";
+    }
+    return "next: cd " + shellWord($dir) + " && grimoire build && grimoire serve";
+}
+
 func runInit(r as args.Result) {
     def dir as string init args.asString($r, "dir");
     fs.mkdirAll($dir);
@@ -677,7 +714,7 @@ func runInit(r as args.Result) {
     writeIfAbsent(path.join($dir, "docs/index.md"), STARTER_INDEX);
     writeIfAbsent(path.join($dir, "docs/getting-started/installation.md"), STARTER_INSTALL);
     writeIfAbsent(path.join($dir, "docs/getting-started/first-steps.md"), STARTER_FIRST);
-    io.printf("\nnext: grimoire build && grimoire serve\n");
+    io.printf("\n%s\n", nextSteps($dir));
     return 0;
 }
 

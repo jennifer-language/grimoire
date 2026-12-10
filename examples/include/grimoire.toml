@@ -17,9 +17,9 @@ title = "Quoted, Not Copied"
 description = "A book whose code samples are read from the files they came from."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [preprocessor.include]

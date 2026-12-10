@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `grimoire.j`, run by `jennifer test src/grimoire_test.j`.
@@ -25,6 +25,7 @@ use fs;
 use os;
 use path;
 use strings;
+use lists;
 
 # One command line, parsed and resolved the way `dispatch` would resolve it.
 func resolve(argv as list of string) {
@@ -214,9 +215,49 @@ func testImageDpiOverridesTheConfig() {
     testing.assertEqual(resolve(buildArgs(["--config", "no-such-file.toml"])).pdfImageDpi, 96);
 }
 
-# Through the same clamp the configuration file goes through, rather than
-# reaching the layout as a division by nothing.
-func testImageDpiClampsAnUnusableValue() {
+# A flag value the command cannot use stops it, naming the flag, as the
+# configuration file does with a key.
+def struct FlagRefusal {
+    kind as string,
+    message as string
+};
+
+func flagRefusal(argv as list of string) {
+    try {
+        resolve($argv);
+    } catch (e) {
+        return FlagRefusal{kind: $e.kind, message: $e.message};
+    }
+    return FlagRefusal{kind: "", message: ""};
+}
+
+func assertFlagRefused(rest as list of string, says as string) {
+    def r as FlagRefusal init flagRefusal(buildArgs(lists.concat(
+        ["--config", "no-such-file.toml"],
+        $rest)));
+    testing.assertEqual($r.kind, "config");
+    testing.assertContains($r.message, $says);
+}
+
+func testAFlagOutsideItsRangeIsRefused() {
+    assertFlagRefused(["--jobs", "-3"], "--jobs: must be 0");
+    assertFlagRefused(["--image-dpi", "-5"], "--image-dpi: must be 1 to");
+    assertFlagRefused(["--mode", "bogus"], "--mode: no such mode bogus");
+    assertFlagRefused(["--nav", "sideways"], "--nav: no such position sideways");
+    assertFlagRefused(["--toc", "middle"], "--toc: no such position middle");
+    def r as FlagRefusal init flagRefusal([
+        "grimoire",
+        "pdf",
+        "--config",
+        "no-such-file.toml",
+        "--paper",
+        "a3"
+    ]);
+    testing.assertContains($r.message, "--paper: no such paper size a3");
+}
+
+# 0, the flag's default, keeps the configured value.
+func testImageDpiZeroKeepsTheConfiguredValue() {
     def argv as list of string init [
         "grimoire",
         "pdf",
@@ -226,6 +267,44 @@ func testImageDpiClampsAnUnusableValue() {
         "0"
     ];
     testing.assertEqual(resolve($argv).pdfImageDpi, 96);
+}
+
+# A theme that is not there and an interface language Grimoire has no strings
+# for stop the build, rather than drawing another theme or English.
+func testAnUnknownThemeOrLanguageIsRefused() {
+    def c as config.Config init config.defaults();
+    $c.theme = "no-such-theme";
+    testing.assertThrows("checkUnknownTheme", "config");
+    testing.assertThrows("checkUnknownLanguage", "config");
+    checkTheme(config.defaults());
+    checkLanguage(config.defaults());
+}
+
+func checkUnknownTheme() {
+    def c as config.Config init config.defaults();
+    $c.theme = "no-such-theme";
+    checkTheme($c);
+}
+
+func checkUnknownLanguage() {
+    def c as config.Config init config.defaults();
+    $c.uiLanguage = "sv";
+    checkLanguage($c);
+}
+
+# What `init` says to run next starts in the directory it wrote, and every
+# subcommand's help names the whole command.
+func testInitSaysWhereToGoAndHelpNamesTheCommand() {
+    testing.assertEqual(
+        nextSteps("initbook"),
+        "next: cd initbook && grimoire build && grimoire serve");
+    testing.assertEqual(nextSteps("."), "next: grimoire build && grimoire serve");
+    testing.assertEqual(
+        nextSteps("my book"),
+        "next: cd 'my book' && grimoire build && grimoire serve");
+    testing.assertTrue(strings.startsWith(args.usage(buildParser()), "Usage: grimoire build"));
+    testing.assertTrue(strings.startsWith(args.usage(pdfParser()), "Usage: grimoire pdf"));
+    testing.assertTrue(strings.startsWith(args.usage(serveParser()), "Usage: grimoire serve"));
 }
 
 # The two together are a mistake, and the reading that deletes nothing is the one
@@ -387,22 +466,6 @@ func testConfigureInstallsTheInterfaceLanguage() {
 
 # --- position --------------------------------------------------------
 
-# A `grimoire.toml` key of the wrong shape quietly keeps the default, which is
-# right for a file that may be half written. A flag was typed just now, by
-# someone watching, so it says so before falling back.
-func testAMistypedPositionFallsBackToTheDefault() {
-    def c as config.Config init resolve(buildArgs([
-        "--config",
-        "no-such-file.toml",
-        "--nav",
-        "sideways",
-        "--toc",
-        "middle"
-    ]));
-    testing.assertEqual($c.navPosition, "left");
-    testing.assertEqual($c.tocPosition, "right");
-}
-
 func testPositionAcceptsAllThree() {
     for (def where in ["left", "right", "off"]) {
         def c as config.Config init resolve(buildArgs([
@@ -529,34 +592,3 @@ func testAMissingSourceDirectoryFailsCleanly() {
     testing.assertEqual(run(".", $argv), 1);
 }
 
-# --- buildStatus -----------------------------------------------------
-#
-# The status a build ends with, decided from the report alone and before
-# `--quiet` returns. Deciding it below the summary instead would exit 0 for a
-# quiet build with a chapter missing, which is the one case the status is for and
-# `--quiet` is the flag a CI job reaches for.
-
-func reportWith(missing as list of string) {
-    return build.Report{
-        pages: 1,
-        assets: 0,
-        records: 0,
-        written: 100,
-        missing: $missing,
-        warnings: [],
-        pdfBytes: 0,
-        pruned: 0
-    };
-}
-
-func testBuildStatusIsZeroForACompleteBook() {
-    testing.assertEqual(buildStatus(reportWith([])), 0);
-}
-
-func testBuildStatusIsOneWhenAChapterIsMissing() {
-    testing.assertEqual(buildStatus(reportWith(["nowhere.md"])), 1);
-}
-
-func testBuildStatusCountsEveryMissingChapterAsOneFailure() {
-    testing.assertEqual(buildStatus(reportWith(["a.md", "b.md"])), 1);
-}

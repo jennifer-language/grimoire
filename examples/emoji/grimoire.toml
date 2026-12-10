@@ -17,9 +17,9 @@ title = "Written In ASCII"
 description = "Shortcodes in the source, characters in the page."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [preprocessor.emoji]

@@ -19,9 +19,9 @@ title = "Published Somewhere"
 description = "Two chapters, and the sitemap a crawler reads them from."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [renderer.sitemap]

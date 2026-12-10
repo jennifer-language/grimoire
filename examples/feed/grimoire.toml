@@ -19,9 +19,9 @@ title = "Release Notes"
 description = "A book that reads like a changelog, dated by git."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [renderer.feed]

@@ -18,9 +18,9 @@ title = "Dated"
 description = "Three chapters, each carrying the day it last changed."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [preprocessor.lastmod]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The Grimoire build configuration: a `Config` value with a working default for
@@ -19,6 +19,8 @@ use strings;
 use lists;
 use convert;
 use time;
+use maps;
+use path;
 
 import "./pluginkit.j" as kit;
 
@@ -44,6 +46,10 @@ import "./pluginkit.j" as kit;
  *   tree for a book whose `src` is its own root, and Grimoire's input is not the
  *   book's content. Derived from the command line, not configured
  * @field outDir {string} the directory the site is written to
+ * @field dotfiles {list of string} paths under `srcDir` that begin with a dot, or
+ *   lie under a directory that does, and are published all the same
+ *   (`.well-known`, `.nojekyll`); every other dotfile in the source tree is left
+ *   out of the site
  * @field clean {bool} empty the output directory before building, so a chapter
  *   deleted from the book stops being published. Off by default, because the
  *   other reading is just as reasonable - an output directory can hold files
@@ -115,24 +121,30 @@ import "./pluginkit.j" as kit;
  *   never read from `grimoire.toml` - it describes one run, not the book
  */
 /**
- * One configured plugin: a program Grimoire runs while it builds. A
- * preprocessor rewrites the Markdown before anything renders; a renderer runs
- * once the site is written. They are described the same way, so they are one
- * struct.
+ * One configured plugin: a module Grimoire loads, or a program it runs, while
+ * it builds. A preprocessor rewrites the Markdown before anything renders; a
+ * renderer runs once the site is written. They are described the same way, so
+ * they are one struct.
  *
  * `settings` is the plugin's own table from `grimoire.toml`, already converted
  * to JSON, because that is the shape the plugin receives it in. Grimoire reads
- * `command` and `args` out of the table and passes the rest through without
- * looking at it.
+ * `command`, `args`, `module` and `timeout` out of the table and passes the
+ * rest through without looking at it; `module` and `timeout` describe how the
+ * plugin is run, not what it does, and are left out of `settings`.
  * @field name {string} the table name, `[preprocessor.NAME]` or `[renderer.NAME]`
  * @field command {string} the program to run; defaults to `grimoire-NAME`
  * @field args {list of string} arguments passed before the request arrives on stdin
- * @field settings {string} the whole table as a JSON object
+ * @field module {string} a Jennifer module to load in-process instead of a
+ *   program, as written ("" for none)
+ * @field timeout {int} seconds a program may run before it is stopped; 0 for no limit
+ * @field settings {string} the table as a JSON object, without `module` and `timeout`
  */
 export def struct Plugin {
     name as string,
     command as string,
     args as list of string,
+    module as string,
+    timeout as int,
     settings as string
 };
 
@@ -147,6 +159,7 @@ export def struct Config {
     contentDir as string,
     configFile as string,
     outDir as string,
+    dotfiles as list of string,
     clean as bool,
     theme as string,
     defaultMode as string,
@@ -214,6 +227,18 @@ def const HLJS_CDN as string init "https://cdnjs.cloudflare.com/ajax/libs/highli
 # contradict each other is a state worth not being able to express.
 def const POSITIONS as list of string init ["left", "right", "off"];
 
+# The colour modes and the paper sizes there are.
+def const MODES as list of string init ["auto", "light", "dark"];
+def const PAPERS as list of string init ["a4", "letter"];
+
+# The least body text a search record keeps: less than this and a result shows
+# a fragment nobody can place.
+def const MIN_BODY_CHARS as int init 120;
+
+# The highest picture resolution: past it a picture is drawn smaller than a
+# printer can reproduce.
+def const MAX_DPI as int init 2400;
+
 /**
  * The default configuration: build `docs/` into `site/` with the `grimoire`
  * theme, a three-level page contents, search on, and the PDF off.
@@ -231,6 +256,7 @@ export func defaults() {
         contentDir: "",
         configFile: "",
         outDir: "site",
+        dotfiles: [],
         clean: false,
         theme: "grimoire",
         defaultMode: "auto",
@@ -274,51 +300,266 @@ export func defaults() {
     };
 }
 
-# The typed readers below all take the "absent or wrong type keeps the default"
-# stance: a config file is user input, and a half-written table should degrade to
-# the default rather than abort a build that would otherwise succeed.
-func strAt(doc as toml.Value, ptr as string, deflt as string) {
-    if (toml.has($doc, $ptr) and toml.typeOf($doc, $ptr) == "string") {
-        return toml.asString($doc, $ptr);
+# Every key a section may hold, and its type: "string", "bool", "int", or
+# "strings" for a list of strings. A key or a section not listed here is an
+# error, and so is a value of another type: a misspelt key that is ignored is a
+# setting the author believes is in force.
+def const SCHEMA as map of string to map of string to string init {
+    "book": {
+        "title": "string",
+        "description": "string",
+        "authors": "strings",
+        "authorsLabel": "string",
+        "language": "string",
+        "src": "string"
+    },
+    "build": {"out": "string", "clean": "bool", "jobs": "int", "dotfiles": "strings"},
+    "html": {
+        "theme": "string",
+        "mode": "string",
+        "uiLanguage": "string",
+        "rawHtml": "bool",
+        "navPosition": "string",
+        "tocPosition": "string",
+        "tocDepth": "int",
+        "sectionNumbers": "bool",
+        "footer": "string",
+        "titleUrl": "string",
+        "repoUrl": "string",
+        "repoLabel": "string",
+        "editUrl": "string",
+        "favicon": "string",
+        "logo": "string",
+        "keywords": "bool",
+        "keywordStopwords": "strings"
+    },
+    "highlight": {"enabled": "bool"},
+    "highlightjs": {
+        "enabled": "bool",
+        "cdn": "string",
+        "style": "string",
+        "styleDark": "string",
+        "languages": "strings"
+    },
+    "search": {"enabled": "bool", "bodyChars": "int"},
+    "agents": {"enabled": "bool"},
+    "pdf": {
+        "enabled": "bool",
+        "output": "string",
+        "paper": "string",
+        "bookmarkLevel": "int",
+        "pageNumbers": "bool",
+        "footerLeft": "string",
+        "titlePage": "bool",
+        "imageDpi": "int",
+        "exclude": "strings"
     }
-    return $deflt;
+};
+
+# The plugin sections: each holds tables, one per plugin, whose keys are the
+# plugin's own apart from these.
+def const PLUGIN_SECTIONS as list of string init ["preprocessor", "renderer"];
+def const PLUGIN_KEYS as map of string to string init {
+    "command": "string",
+    "args": "strings",
+    "module": "string",
+    "timeout": "int"
+};
+
+# How long a plugin program may run, in seconds, unless its table says otherwise.
+def const PLUGIN_TIMEOUT as int init 600;
+
+# The words a type is described by in an error.
+def const TYPE_WORDS as map of string to string init {
+    "string": "a string",
+    "bool": "true or false",
+    "int": "a whole number",
+    "strings": "a list of strings"
+};
+
+# One configuration file being read: the document, and the file's name for the
+# messages.
+def struct Source {
+    doc as toml.Value,
+    file as string
+};
+
+# A key as the author wrote it, from a pointer: `/html/mode` is `html.mode`.
+func keyOf(ptr as string) {
+    def parts as list of string;
+    for (def part in strings.split($ptr[1..len($ptr)], "/")) {
+        $parts[] = strings.replace(strings.replace($part, "~1", "/"), "~0", "~");
+    }
+    return strings.join($parts, ".");
 }
 
-func intAt(doc as toml.Value, ptr as string, deflt as int) {
-    if (toml.has($doc, $ptr) and toml.typeOf($doc, $ptr) == "int") {
-        return toml.asInt($doc, $ptr);
+/**
+ * Refuse a configuration: kind "config", the message naming the file and the
+ * key, and `file` set to the file.
+ * @param file {string} the configuration file
+ * @param key {string} the key, dotted (`html.mode`), or "" for the file itself
+ * @param message {string} what is wrong with it
+ * @throws {Error} kind "config"
+ */
+export func refuse(file as string, key as string, message as string) {
+    def text as string init $file + ": " + $message;
+    if ($key != "") {
+        $text = $file + ": `" + $key + "` " + $message;
     }
-    return $deflt;
+    throw Error{kind: "config", message: $text, file: $file, line: 0, col: 0};
 }
 
-func boolAt(doc as toml.Value, ptr as string, deflt as bool) {
-    if (toml.has($doc, $ptr) and toml.typeOf($doc, $ptr) == "bool") {
-        return toml.asBool($doc, $ptr);
+# Whether the value at a pointer is a list of strings.
+func allStrings(src as Source, ptr as string) as bool {
+    if (toml.typeOf($src.doc, $ptr) != "list") {
+        return false;
     }
-    return $deflt;
+    for (def i in 0..toml.length($src.doc, $ptr)) {
+        if (toml.typeOf($src.doc, $ptr + "/" + convert.toString($i)) != "string") {
+            return false;
+        }
+    }
+    return true;
 }
 
-func stringsAt(doc as toml.Value, ptr as string, deflt as list of string) {
-    if (not toml.has($doc, $ptr) or toml.typeOf($doc, $ptr) != "list") {
+# The value at a pointer has to be of one type; a key that is not there is not
+# this function's business.
+func expectType(src as Source, ptr as string, want as string) {
+    def got as string init toml.typeOf($src.doc, $ptr);
+    def ok as bool init $got == $want;
+    if ($want == "strings") {
+        $ok = allStrings($src, $ptr);
+    }
+    if (not $ok) {
+        refuse($src.file, keyOf($ptr), "must be " + TYPE_WORDS[$want] + ", not " + $got);
+    }
+}
+
+func strAt(src as Source, ptr as string, deflt as string) {
+    if (not toml.has($src.doc, $ptr)) {
         return $deflt;
     }
+    expectType($src, $ptr, "string");
+    return toml.asString($src.doc, $ptr);
+}
+
+func intAt(src as Source, ptr as string, deflt as int) {
+    if (not toml.has($src.doc, $ptr)) {
+        return $deflt;
+    }
+    expectType($src, $ptr, "int");
+    return toml.asInt($src.doc, $ptr);
+}
+
+func boolAt(src as Source, ptr as string, deflt as bool) {
+    if (not toml.has($src.doc, $ptr)) {
+        return $deflt;
+    }
+    expectType($src, $ptr, "bool");
+    return toml.asBool($src.doc, $ptr);
+}
+
+func stringsAt(src as Source, ptr as string, deflt as list of string) {
+    if (not toml.has($src.doc, $ptr)) {
+        return $deflt;
+    }
+    expectType($src, $ptr, "strings");
     def out as list of string;
-    for (def i in 0..toml.length($doc, $ptr)) {
-        def item as string init $ptr + "/" + convert.toString($i);
-        if (toml.typeOf($doc, $item) == "string") {
-            $out[] = toml.asString($doc, $item);
-        }
+    for (def i in 0..toml.length($src.doc, $ptr)) {
+        $out[] = toml.asString($src.doc, $ptr + "/" + convert.toString($i));
     }
     return $out;
 }
 
-# oneOf keeps an enumerated setting inside its allowed set, so a typo in the
-# config falls back to the default instead of emitting a broken page.
-func oneOf(value as string, allowed as list of string, deflt as string) {
-    if (lists.contains($allowed, $value)) {
-        return $value;
+# An enumerated setting has to be one of its values.
+func oneOf(src as Source, ptr as string, allowed as list of string, deflt as string) {
+    def value as string init strAt($src, $ptr, $deflt);
+    if (not lists.contains($allowed, $value)) {
+        refuse(
+            $src.file,
+            keyOf($ptr),
+            "must be one of " + strings.join($allowed, ", ") + ", not " + json.encode($value));
     }
-    return $deflt;
+    return $value;
+}
+
+# A whole-number setting has to lie in a range; `hi` below `lo` means no upper
+# bound.
+func intIn(src as Source, ptr as string, lo as int, hi as int, deflt as int) {
+    def value as int init intAt($src, $ptr, $deflt);
+    if ($value < $lo or ($hi >= $lo and $value > $hi)) {
+        def range as string init convert.toString($lo) + " or more";
+        if ($hi >= $lo) {
+            $range = convert.toString($lo) + " to " + convert.toString($hi);
+        }
+        refuse($src.file, keyOf($ptr), "must be " + $range + ", not " + convert.toString($value));
+    }
+    return $value;
+}
+
+# A string setting that names something has to name something.
+func nonEmpty(src as Source, ptr as string, deflt as string) {
+    def value as string init strAt($src, $ptr, $deflt);
+    if (strings.trim($value) == "") {
+        refuse($src.file, keyOf($ptr), "must not be empty");
+    }
+    return $value;
+}
+
+# checkPluginTable refuses a plugin entry that is not a table, or that gives one
+# of Grimoire's own keys a value of the wrong type.
+func checkPluginTable(src as Source, at as string) {
+    if (toml.typeOf($src.doc, $at) != "map") {
+        refuse($src.file, keyOf($at), "must be a table");
+    }
+    for (def key in maps.keys(PLUGIN_KEYS)) {
+        if (toml.has($src.doc, $at + "/" + $key)) {
+            expectType($src, $at + "/" + $key, PLUGIN_KEYS[$key]);
+        }
+    }
+}
+
+# checkKeys refuses a section, a key, or a value type the schema does not have,
+# before anything is read. The plugin tables are checked for their reserved
+# keys only; the rest of a plugin's table is the plugin's to check.
+func checkKeys(src as Source) {
+    if (toml.typeOf($src.doc, "") != "map") {
+        refuse($src.file, "", "is not a table of sections");
+    }
+    for (def section in toml.keys($src.doc, "")) {
+        def ptr as string init "/" + pointerKey($section);
+        if (lists.contains(PLUGIN_SECTIONS, $section)) {
+            if (toml.typeOf($src.doc, $ptr) != "map") {
+                refuse($src.file, $section, "must be a table of plugin tables");
+            }
+            for (def name in toml.keys($src.doc, $ptr)) {
+                checkPluginTable($src, $ptr + "/" + pointerKey($name));
+            }
+            continue;
+        }
+        if (not maps.has(SCHEMA, $section)) {
+            refuse(
+                $src.file,
+                $section,
+                "is not a section Grimoire knows; the sections are " +
+                    strings.join(lists.sort(maps.keys(SCHEMA)), ", ") + ", preprocessor, renderer");
+        }
+        if (toml.typeOf($src.doc, $ptr) != "map") {
+            refuse($src.file, $section, "must be a table");
+        }
+        def known as map of string to string init SCHEMA[$section];
+        for (def key in toml.keys($src.doc, $ptr)) {
+            def at as string init $ptr + "/" + pointerKey($key);
+            if (not maps.has($known, $key)) {
+                refuse(
+                    $src.file,
+                    keyOf($at),
+                    "is not a setting Grimoire knows; [" + $section + "] has " +
+                        strings.join(lists.sort(maps.keys($known)), ", "));
+            }
+            expectType($src, $at, $known[$key]);
+        }
+    }
 }
 
 # A key, as one segment of a pointer. A TOML key is any string - `"old/page.html"
@@ -329,7 +570,8 @@ func pointerKey(key as string) {
     return strings.replace(strings.replace($key, "~", "~0"), "/", "~1");
 }
 
-# jsonOf renders a TOML node as JSON text.
+# jsonOf renders a TOML node as JSON text, leaving the keys in `skip` out of a
+# table at the top.
 #
 # A plugin receives its own table, and the wire format is JSON, so the two have
 # to meet somewhere. The text is assembled rather than built as a `json.Value`
@@ -338,20 +580,24 @@ func pointerKey(key as string) {
 # as its TOML text: JSON has no date.
 #
 # The braces are raw strings; a cooked one reads them as an interpolation.
-func jsonOf(doc as toml.Value, ptr as string) {
+func jsonOf(doc as toml.Value, ptr as string, skip as list of string) {
+    def none as list of string;
     match (toml.typeOf($doc, $ptr)) {
         when "map" {
             def parts as list of string;
             for (def key in toml.keys($doc, $ptr)) {
+                if (lists.contains($skip, $key)) {
+                    continue;
+                }
                 $parts[] = json.encode($key) + ":" +
-                    jsonOf($doc, $ptr + "/" + pointerKey($key));
+                    jsonOf($doc, $ptr + "/" + pointerKey($key), $none);
             }
             return '{' + strings.join($parts, ",") + '}';
         }
         when "list" {
             def parts as list of string;
             for (def i in 0..toml.length($doc, $ptr)) {
-                $parts[] = jsonOf($doc, $ptr + "/" + convert.toString($i));
+                $parts[] = jsonOf($doc, $ptr + "/" + convert.toString($i), $none);
             }
             return "[" + strings.join($parts, ",") + "]";
         }
@@ -403,25 +649,36 @@ func localText(doc as toml.Value, ptr as string, form as string) {
 # document order, which is the order they run in: each preprocessor rewrites what
 # the last produced.
 #
-# A TOML bare key needs no JSON Pointer escaping. `command` defaults to
-# `grimoire-NAME`, so the common case is an empty table.
-func pluginsAt(doc as toml.Value, section as string) {
+# `command` defaults to `grimoire-NAME`, so the common case is an empty table. A
+# table sets `command` or `module`, not both, and `args` belong to a program.
+func pluginsAt(src as Source, section as string) {
     def out as list of Plugin;
-    if (not toml.has($doc, "/" + $section) or toml.typeOf($doc, "/" + $section) != "map") {
+    if (not toml.has($src.doc, "/" + $section)) {
         return $out;
     }
     def none as list of string;
-    for (def name in toml.keys($doc, "/" + $section)) {
-        def ptr as string init "/" + $section + "/" + $name;
-        if (toml.typeOf($doc, $ptr) != "map") {
-            continue;
-        }
-        $out[] = Plugin{
+    for (def name in toml.keys($src.doc, "/" + $section)) {
+        def ptr as string init "/" + $section + "/" + pointerKey($name);
+        def spec as Plugin init Plugin{
             name: $name,
-            command: strAt($doc, $ptr + "/command", "grimoire-" + $name),
-            args: stringsAt($doc, $ptr + "/args", $none),
-            settings: jsonOf($doc, $ptr)
+            command: nonEmpty($src, $ptr + "/command", "grimoire-" + $name),
+            args: stringsAt($src, $ptr + "/args", $none),
+            module: strAt($src, $ptr + "/module", ""),
+            timeout: intIn($src, $ptr + "/timeout", 0, -1, PLUGIN_TIMEOUT),
+            settings: jsonOf($src.doc, $ptr, ["module", "timeout"])
         };
+        if (toml.has($src.doc, $ptr + "/module")) {
+            if (not strings.endsWith($spec.module, ".j")) {
+                refuse($src.file, keyOf($ptr + "/module"), "must name a `.j` file");
+            }
+            if (toml.has($src.doc, $ptr + "/command") or toml.has($src.doc, $ptr + "/args")) {
+                refuse(
+                    $src.file,
+                    keyOf($ptr),
+                    "sets `module` and `command` or `args`; a plugin is a module or a program");
+            }
+        }
+        $out[] = $spec;
     }
     return $out;
 }
@@ -465,126 +722,156 @@ export func generatedDir(c as Config) {
 }
 
 /**
- * Layer a `grimoire.toml` document onto a base configuration. Unknown keys are
- * ignored and a key of the wrong type keeps the base value, so a partial or
- * slightly wrong config still builds.
+ * Layer a `grimoire.toml` document onto a base configuration, as `applyFrom`
+ * does, with the messages naming `grimoire.toml`.
  * @param base {Config} the configuration to layer onto
  * @param text {string} the TOML source
  * @return {Config} the merged configuration
- * @throws {Error} kind `toml` when the document does not parse; the message
- *   carries the line number
+ * @throws {Error} kind "toml" when the document does not parse, kind "config"
+ *   for a section, key, type or value Grimoire does not accept
  */
-export func apply(base as Config, text as string) {
-    def doc as toml.Value init toml.decode($text);
+export func apply(base as Config, text as string) as Config {
+    return applyFrom($base, $text, "grimoire.toml");
+}
+
+# decoded parses the document, naming the file in a syntax error. A cap the
+# decoder reached stays "limit".
+func decoded(text as string, file as string) {
+    try {
+        return toml.decode($text);
+    } catch (e) {
+        if ($e.kind != "toml") {
+            throw $e;
+        }
+        throw Error{kind: "toml", message: $file + ": " + $e.message, file: $file, line: 0, col: 0};
+    }
+}
+
+/**
+ * Layer a configuration document onto a base configuration.
+ *
+ * Strict: a section or key Grimoire does not know, a value of the wrong type,
+ * and a value outside what a setting allows are each an error naming the file
+ * and the key, so a typo stops the build instead of leaving a default in force.
+ * @param base {Config} the configuration to layer onto
+ * @param text {string} the TOML source
+ * @param file {string} where it came from, for the messages
+ * @return {Config} the merged configuration
+ * @throws {Error} kind "toml" when the document does not parse, kind "config"
+ *   for a section, key, type or value Grimoire does not accept
+ */
+export func applyFrom(base as Config, text as string, file as string) as Config {
+    def src as Source init Source{doc: decoded($text, $file), file: $file};
+    checkKeys($src);
     def c as Config init $base;
-    $c.title = strAt($doc, "/book/title", $c.title);
-    $c.description = strAt($doc, "/book/description", $c.description);
-    $c.authors = stringsAt($doc, "/book/authors", $c.authors);
-    $c.authorsLabel = strAt($doc, "/book/authorsLabel", $c.authorsLabel);
-    $c.language = strAt($doc, "/book/language", $c.language);
+    $c.title = strAt($src, "/book/title", $c.title);
+    $c.description = strAt($src, "/book/description", $c.description);
+    $c.authors = stringsAt($src, "/book/authors", $c.authors);
+    $c.authorsLabel = strAt($src, "/book/authorsLabel", $c.authorsLabel);
+    $c.language = nonEmpty($src, "/book/language", $c.language);
     # Read after `language` because that is its default: a German book gets a
     # German interface without being told twice.
-    $c.uiLanguage = strAt($doc, "/html/uiLanguage", $c.language);
-    $c.srcDir = strAt($doc, "/book/src", $c.srcDir);
-    $c.outDir = strAt($doc, "/build/out", $c.outDir);
-    $c.clean = boolAt($doc, "/build/clean", $c.clean);
-    $c.theme = strAt($doc, "/html/theme", $c.theme);
-    $c.defaultMode = oneOf(
-        strAt($doc, "/html/mode", $c.defaultMode),
-        ["auto", "light", "dark"],
-        $c.defaultMode);
-    $c.rawHtml = boolAt($doc, "/html/rawHtml", $c.rawHtml);
-    $c.tocDepth = intAt($doc, "/html/tocDepth", $c.tocDepth);
-    $c.navPosition = oneOf(
-        strAt($doc, "/html/navPosition", $c.navPosition),
-        POSITIONS,
-        $c.navPosition);
-    $c.tocPosition = oneOf(
-        strAt($doc, "/html/tocPosition", $c.tocPosition),
-        POSITIONS,
-        $c.tocPosition);
-    $c.sectionNumbers = boolAt($doc, "/html/sectionNumbers", $c.sectionNumbers);
-    $c.footer = strAt($doc, "/html/footer", $c.footer);
-    $c.titleUrl = strAt($doc, "/html/titleUrl", $c.titleUrl);
-    $c.repoUrl = strAt($doc, "/html/repoUrl", $c.repoUrl);
-    $c.repoLabel = strAt($doc, "/html/repoLabel", $c.repoLabel);
-    $c.editUrlTemplate = strAt($doc, "/html/editUrl", $c.editUrlTemplate);
-    $c.favicon = strAt($doc, "/html/favicon", $c.favicon);
-    $c.logo = strAt($doc, "/html/logo", $c.logo);
-    $c.keywords = boolAt($doc, "/html/keywords", $c.keywords);
-    $c.keywordStopwords = stringsAt($doc, "/html/keywordStopwords", $c.keywordStopwords);
-    $c.search = boolAt($doc, "/search/enabled", $c.search);
-    $c.searchBodyChars = intAt($doc, "/search/bodyChars", $c.searchBodyChars);
-    $c.agents = boolAt($doc, "/agents/enabled", $c.agents);
-    $c.preprocessors = pluginsAt($doc, "preprocessor");
-    $c.renderers = pluginsAt($doc, "renderer");
-    $c.pdf = boolAt($doc, "/pdf/enabled", $c.pdf);
-    $c.pdfOutput = strAt($doc, "/pdf/output", $c.pdfOutput);
-    $c.pdfPaper = oneOf(strAt($doc, "/pdf/paper", $c.pdfPaper), ["a4", "letter"], $c.pdfPaper);
-    $c.pdfBookmarkLevel = intAt($doc, "/pdf/bookmarkLevel", $c.pdfBookmarkLevel);
-    $c.pdfPageNumbers = boolAt($doc, "/pdf/pageNumbers", $c.pdfPageNumbers);
-    $c.pdfFooterLeft = strAt($doc, "/pdf/footerLeft", $c.pdfFooterLeft);
-    $c.pdfTitlePage = boolAt($doc, "/pdf/titlePage", $c.pdfTitlePage);
-    $c.pdfImageDpi = intAt($doc, "/pdf/imageDpi", $c.pdfImageDpi);
-    $c.pdfExclude = stringsAt($doc, "/pdf/exclude", $c.pdfExclude);
-    $c.jobs = intAt($doc, "/build/jobs", $c.jobs);
-    $c.highlight = boolAt($doc, "/highlight/enabled", $c.highlight);
-    $c.highlightJs = boolAt($doc, "/highlightjs/enabled", $c.highlightJs);
-    $c.highlightCdn = strAt($doc, "/highlightjs/cdn", $c.highlightCdn);
-    $c.highlightStyle = strAt($doc, "/highlightjs/style", $c.highlightStyle);
-    $c.highlightStyleDark = strAt($doc, "/highlightjs/styleDark", $c.highlightStyleDark);
-    $c.highlightLanguages = stringsAt($doc, "/highlightjs/languages", $c.highlightLanguages);
-    if ($c.tocDepth < 1) {
-        $c.tocDepth = 1;
+    $c.uiLanguage = nonEmpty($src, "/html/uiLanguage", $c.language);
+    $c.srcDir = nonEmpty($src, "/book/src", $c.srcDir);
+    $c.outDir = nonEmpty($src, "/build/out", $c.outDir);
+    $c.clean = boolAt($src, "/build/clean", $c.clean);
+    $c.dotfiles = stringsAt($src, "/build/dotfiles", $c.dotfiles);
+    for (def listed in $c.dotfiles) {
+        def clean as string init path.clean($listed);
+        if (path.isAbs($clean) or $clean == "." or $clean == ".." or
+            strings.startsWith($clean, "../")) {
+            refuse(
+                $src.file,
+                "build.dotfiles",
+                "must name paths inside the source directory, not " + json.encode($listed));
+        }
     }
-    if ($c.tocDepth > 6) {
-        $c.tocDepth = 6;
-    }
-    if ($c.searchBodyChars < 120) {
-        $c.searchBodyChars = 120;
-    }
-    $c.pdfImageDpi = usableDpi($c.pdfImageDpi);
+    $c.jobs = intIn($src, "/build/jobs", 0, -1, $c.jobs);
+    $c.theme = nonEmpty($src, "/html/theme", $c.theme);
+    $c.defaultMode = oneOf($src, "/html/mode", MODES, $c.defaultMode);
+    $c.rawHtml = boolAt($src, "/html/rawHtml", $c.rawHtml);
+    $c.tocDepth = intIn($src, "/html/tocDepth", 1, 6, $c.tocDepth);
+    $c.navPosition = oneOf($src, "/html/navPosition", POSITIONS, $c.navPosition);
+    $c.tocPosition = oneOf($src, "/html/tocPosition", POSITIONS, $c.tocPosition);
+    $c.sectionNumbers = boolAt($src, "/html/sectionNumbers", $c.sectionNumbers);
+    $c.footer = strAt($src, "/html/footer", $c.footer);
+    $c.titleUrl = strAt($src, "/html/titleUrl", $c.titleUrl);
+    $c.repoUrl = strAt($src, "/html/repoUrl", $c.repoUrl);
+    $c.repoLabel = strAt($src, "/html/repoLabel", $c.repoLabel);
+    $c.editUrlTemplate = strAt($src, "/html/editUrl", $c.editUrlTemplate);
+    $c.favicon = strAt($src, "/html/favicon", $c.favicon);
+    $c.logo = strAt($src, "/html/logo", $c.logo);
+    $c.keywords = boolAt($src, "/html/keywords", $c.keywords);
+    $c.keywordStopwords = stringsAt($src, "/html/keywordStopwords", $c.keywordStopwords);
+    $c.search = boolAt($src, "/search/enabled", $c.search);
+    $c.searchBodyChars = intIn($src, "/search/bodyChars", MIN_BODY_CHARS, -1, $c.searchBodyChars);
+    $c.agents = boolAt($src, "/agents/enabled", $c.agents);
+    $c.preprocessors = pluginsAt($src, "preprocessor");
+    $c.renderers = pluginsAt($src, "renderer");
+    $c.pdf = boolAt($src, "/pdf/enabled", $c.pdf);
+    $c.pdfOutput = nonEmpty($src, "/pdf/output", $c.pdfOutput);
+    $c.pdfPaper = oneOf($src, "/pdf/paper", PAPERS, $c.pdfPaper);
+    $c.pdfBookmarkLevel = intIn($src, "/pdf/bookmarkLevel", 0, 6, $c.pdfBookmarkLevel);
+    $c.pdfPageNumbers = boolAt($src, "/pdf/pageNumbers", $c.pdfPageNumbers);
+    $c.pdfFooterLeft = strAt($src, "/pdf/footerLeft", $c.pdfFooterLeft);
+    $c.pdfTitlePage = boolAt($src, "/pdf/titlePage", $c.pdfTitlePage);
+    $c.pdfImageDpi = intIn($src, "/pdf/imageDpi", 1, MAX_DPI, $c.pdfImageDpi);
+    $c.pdfExclude = stringsAt($src, "/pdf/exclude", $c.pdfExclude);
+    $c.highlight = boolAt($src, "/highlight/enabled", $c.highlight);
+    $c.highlightJs = boolAt($src, "/highlightjs/enabled", $c.highlightJs);
+    $c.highlightCdn = strAt($src, "/highlightjs/cdn", $c.highlightCdn);
+    $c.highlightStyle = strAt($src, "/highlightjs/style", $c.highlightStyle);
+    $c.highlightStyleDark = strAt($src, "/highlightjs/styleDark", $c.highlightStyleDark);
+    $c.highlightLanguages = stringsAt($src, "/highlightjs/languages", $c.highlightLanguages);
     return $c;
 }
 
 /**
- * The resolution a drawn picture's pixels are read at, with an unusable value
- * replaced by the default. Zero or less would divide a picture's pixels by
- * nothing; the layout guards against that too, by falling back to 96, but a
- * build should report the configuration it used rather than one the renderer
- * quietly corrected. Exported because the CLI flag needs the same rule and there
- * should be one of it.
- * @param dpi {int} the configured or requested resolution
- * @return {int} the same value, or 96 when it cannot be used
+ * Read a configuration file, falling back to the defaults when it is absent.
+ * @param file {string} the path to a `grimoire.toml`
+ * @return {Config} the resolved configuration
+ * @throws {Error} when the file exists but is refused, as `applyFrom` does
  */
-export func usableDpi(dpi as int) {
-    if ($dpi < 1) {
-        return 96;
+export func load(file as string) as Config {
+    if (not fs.isFile($file)) {
+        return defaults();
     }
-    return $dpi;
+    return applyFrom(defaults(), fs.readString($file), $file);
 }
 
 /**
- * Read a configuration file, falling back to the defaults when it is absent.
- * @param path {string} the path to a `grimoire.toml`
- * @return {Config} the resolved configuration
- * @throws {Error} when the file exists but does not parse, as `apply` does
+ * Whether a string names a colour mode: "auto", "light" or "dark".
+ * @param value {string} the candidate
+ * @return {bool} true when it is one
  */
-export func load(path as string) {
-    if (not fs.isFile($path)) {
-        return defaults();
-    }
-    return apply(defaults(), fs.readString($path));
+export func validMode(value as string) as bool {
+    return lists.contains(MODES, $value);
+}
+
+/**
+ * Whether a string names a paper size: "a4" or "letter".
+ * @param value {string} the candidate
+ * @return {bool} true when it is one
+ */
+export func validPaper(value as string) as bool {
+    return lists.contains(PAPERS, $value);
+}
+
+/**
+ * The largest resolution a picture may be drawn at, in dots per inch.
+ * @return {int} the cap
+ */
+export func maxDpi() as int {
+    return MAX_DPI;
 }
 
 /**
  * Whether a string names a column position. The CLI needs the test on its own,
- * to say so when a flag was mistyped rather than silently falling back the way
- * a configuration file does.
+ * to refuse a mistyped flag the way the configuration file refuses a key.
  * @param value {string} the candidate
  * @return {bool} true for "left", "right", or "off"
  */
-export func validPosition(value as string) {
+export func validPosition(value as string) as bool {
     return lists.contains(POSITIONS, $value);
 }
 

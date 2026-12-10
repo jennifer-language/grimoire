@@ -17,9 +17,9 @@ title = "Pictures With Captions"
 description = "Captions for the pictures a book already has."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [pdf]

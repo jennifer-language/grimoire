@@ -18,9 +18,9 @@ title = "A Book That Moved"
 description = "Two chapters, and the URLs they used to live at."
 authors = ["mplx"]
 language = "en"
+src = "docs"
 
 [build]
-src = "docs"
 out = "site"
 
 [renderer.redirects]
