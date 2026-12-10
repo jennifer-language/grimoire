@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `watch.j`, run by `jennifer test src/watch_test.j`.
@@ -30,14 +30,17 @@ func event(p as string, isDir as bool) {
 
 # --- ignored ---------------------------------------------------------
 
+# The prefix is absolute, so the build's own output is recognised however the
+# two directories were written.
 func testIgnoredIsThePrefixWeWrote() {
-    testing.assertEqual(ignored("site"), "site/");
-    testing.assertEqual(ignored("docs/site"), "docs/site/");
+    testing.assertEqual(ignored("site"), path.join(os.cwd(), "site") + "/");
+    testing.assertEqual(ignored("docs/site"), path.join(os.cwd(), "docs/site") + "/");
+    testing.assertEqual(ignored("/srv/book/site"), "/srv/book/site/");
 }
 
 func testIgnoredNormalisesThePath() {
-    testing.assertEqual(ignored("./site/"), "site/");
-    testing.assertEqual(ignored("site//"), "site/");
+    testing.assertEqual(ignored("./site/"), ignored("site"));
+    testing.assertEqual(ignored("site//"), ignored("site"));
 }
 
 # "" for a watch with nothing of ours underneath it, which is the ordinary case.
@@ -52,29 +55,42 @@ func testIgnoredIsEmptyForNoOutputDirectory() {
 # own has nothing to render.
 func testADirectoryEventIsIgnorable() {
     testing.assertTrue(ignorable(event("docs/guide", true), ""));
-    testing.assertTrue(ignorable(event("docs/guide", true), "site/"));
+    testing.assertTrue(ignorable(event("docs/guide", true), ignored("site")));
 }
 
 func testAnOrdinarySourceChangeIsNot() {
     testing.assertFalse(ignorable(event("docs/index.md", false), ""));
-    testing.assertFalse(ignorable(event("docs/index.md", false), "site/"));
+    testing.assertFalse(ignorable(event("docs/index.md", false), ignored("site")));
 }
 
 # The reason this function exists: a book whose output directory sits inside its
 # source tree would otherwise rebuild for ever.
 func testOurOwnOutputIsIgnorable() {
-    testing.assertTrue(ignorable(event("docs/site/index.html", false), "docs/site/"));
-    testing.assertTrue(ignorable(event("docs/site/assets/grimoire.css", false), "docs/site/"));
+    testing.assertTrue(ignorable(event("docs/site/index.html", false), ignored("docs/site")));
+    testing.assertTrue(ignorable(
+        event("docs/site/assets/grimoire.css", false),
+        ignored("docs/site")));
+}
+
+# `--src docs --out /abs/path/docs/site`: the events come relative, the output
+# directory absolute, and the two are still the same place.
+func testAnAbsoluteOutputInsideARelativeSourceIsOurs() {
+    def ours as string init ignored(path.join(os.cwd(), "docs/site"));
+    testing.assertTrue(ignorable(event("docs/site/index.html", false), $ours));
+    testing.assertTrue(ignorable(
+        event(path.join(os.cwd(), "docs/site/index.html"), false),
+        ignored("docs/site")));
+    testing.assertFalse(ignorable(event("docs/index.md", false), $ours));
 }
 
 func testANeighbourOfTheOutputDirectoryIsNot() {
     # `docs/site-notes.md` shares a prefix with `docs/site` but is not inside it.
-    testing.assertFalse(ignorable(event("docs/site-notes.md", false), "docs/site/"));
+    testing.assertFalse(ignorable(event("docs/site-notes.md", false), ignored("docs/site")));
 }
 
 func testThePathIsCleanedBeforeItIsCompared() {
-    testing.assertTrue(ignorable(event("./docs/site/index.html", false), "docs/site/"));
-    testing.assertTrue(ignorable(event("docs/./site/index.html", false), "docs/site/"));
+    testing.assertTrue(ignorable(event("./docs/site/index.html", false), ignored("docs/site")));
+    testing.assertTrue(ignorable(event("docs/./site/index.html", false), ignored("docs/site")));
 }
 
 # With no output directory underneath the watch there is nothing to filter, so

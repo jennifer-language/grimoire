@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `serve.j`, run by `jennifer test src/serve_test.j`.
@@ -25,6 +25,9 @@ use fs;
 use os;
 use path;
 use strings;
+use encoding;
+
+import "http.j" as http;
 
 # A built site, near enough: an index, a nested page, an asset, and the
 # stylesheet whose timestamp is the build token.
@@ -193,4 +196,26 @@ func testDisplayUrlLeavesAnExplicitHostAlone() {
 func testDisplayUrlMakesAWildcardClickable() {
     testing.assertEqual(displayUrl(":8080"), "http://localhost:8080/");
     testing.assertEqual(displayUrl("0.0.0.0:8080"), "http://localhost:8080/");
+}
+
+# --- a failing request -----------------------------------------------
+
+# A page that cannot be read is that request's 500, and the server goes on
+# answering: one bad file must not take the preview down.
+func testAFailingRequestIsA500AndTheServerCarriesOn() {
+    def root as string init site();
+    fs.writeBytes(path.join($root, "bad.html"), encoding.fromText("hex", "fffe80"));
+    def srv as httpd.Server init httpd.listen("127.0.0.1:0");
+    def base as string init "http://" + httpd.address($srv);
+    def worker as task of int init spawn {
+        return loop($srv, $root, true);
+    };
+    def none as map of string to string;
+    testing.assertEqual(http.get($base + "/bad.html", $none).status, 500);
+    def after as http.Response init http.get($base + "/index.html", $none);
+    testing.assertEqual($after.status, 200);
+    testing.assertContains($after.body, "home");
+    httpd.shutdown($srv);
+    testing.assertEqual(task.wait($worker), 0);
+    fs.removeAll($root);
 }

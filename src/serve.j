@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The local preview server behind `grimoire serve`: a static file server over
@@ -144,18 +144,34 @@ func answer(req as httpd.Request, root as string, live as bool) {
     return 0;
 }
 
-# loop answers requests until the server is shut down, at which point `accept`
-# errors and the worker retires quietly.
+# serveOne answers one request. A failure while answering is that request's
+# `500`, said on stderr, and never the end of the server: a page that cannot be
+# read must not take the preview down with it.
+func serveOne(req as httpd.Request, root as string, live as bool) {
+    try {
+        answer($req, $root, $live);
+    } catch (e) {
+        io.eprintf("grimoire: serve %s: %s\n", httpd.path($req), $e.message);
+        try {
+            httpd.respond($req, 500, "500 Internal Server Error\n");
+        } catch (late) {
+            # Already answered before it failed: there is nothing left to send.
+            return;
+        }
+    }
+}
+
+# loop answers requests until `accept` fails, which it does once the server is
+# shut down; that is the one way out.
 func loop(srv as httpd.Server, root as string, live as bool) {
     def running as bool init true;
-    try {
-        while ($running) {
+    while ($running) {
+        try {
             def req as httpd.Request init httpd.accept($srv);
-            answer($req, $root, $live);
+            serveOne($req, $root, $live);
+        } catch (e) {
+            $running = false;
         }
-    } catch (e) {
-        # `accept` errors once the server is shut down; that is the exit path.
-        $running = false;
     }
     return 0;
 }
