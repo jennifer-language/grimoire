@@ -138,3 +138,10 @@ with one from the metal under it at all.
   since the two overlap, `build --pdf` costs about 6% more and gives you both.
 - **Output is deterministic** at any job count, so a build is reproducible and
   diffable regardless of how the work was split.
+- **A module plugin that runs work in parallel slows the rest of the build.**
+  The interpreter stops borrowing read-only parameters for the whole run once a
+  module holding a `spawn` that calls a function value is loaded, whether the
+  spawn runs or not. That is why the kit's `work` lives in `src/pluginwork.j`,
+  which Grimoire does not import: with it in `pluginkit.j`, a 250 KB chapter
+  with footnotes took 16 s instead of 2.4 s. A plugin that uses `work` costs
+  the same once it is loaded; as a program it costs only itself.
