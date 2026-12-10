@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * MathML in a chapter: recognising it, checking it, and handing it to each
@@ -13,10 +13,17 @@
  * `<math` to its `</math>` is put back together here.
  *
  * MathML is not raw HTML. An element is accepted only when it is well-formed
- * XML, every element in it is in the MathML namespace, and no attribute can run
- * or fetch anything (`on*`, `href`, `src`, `style`, or one in another
- * namespace). Such an element reaches every edition whatever `[html] rawHtml`
- * says; anything else is left exactly as before.
+ * XML with no comment, CDATA section or processing instruction in it, and every
+ * element and attribute in it is on an allow-list of presentation MathML. Such
+ * an element reaches every edition whatever `[html] rawHtml` says; anything
+ * else is left exactly as before.
+ *
+ * An allow-list, not a list of what to refuse, because an HTML parser reads
+ * the children of `mi`, `mo`, `mn`, `ms`, `mtext` and `annotation-xml` as HTML:
+ * a `<script>` or an `<iframe srcdoc>` written there is in the MathML namespace
+ * to an XML parser and runs in a browser. So the token elements and
+ * `annotation` hold text alone, `annotation-xml` is not accepted, and no element
+ * or attribute outside the list is.
  *
  * - The site and the EPUB carry the element.
  * - The printable book cannot typeset maths, so it prints the TeX source the
@@ -40,9 +47,108 @@ def const NS as string init "http://www.w3.org/1998/Math/MathML";
 # An opening `<math` tag: the name, then a space, a slash or the bracket.
 def const OPENER as string init '^<math[\s/>]';
 
-# Attributes that can run or fetch something. Everything else MathML has is
-# presentation.
-def const UNSAFE as list of string init ["href", "src", "style"];
+# The elements accepted: MathML Core, `menclose` and `mlabeledtr`, which is
+# what TeX-to-MathML converters write. No `maction`, `annotation-xml`,
+# `mglyph`, or anything outside MathML.
+def const ELEMENTS as list of string init [
+    "math",
+    "semantics",
+    "annotation",
+    "merror",
+    "mfrac",
+    "mi",
+    "mmultiscripts",
+    "mn",
+    "mo",
+    "mover",
+    "mpadded",
+    "mphantom",
+    "mprescripts",
+    "mroot",
+    "mrow",
+    "ms",
+    "mspace",
+    "msqrt",
+    "mstyle",
+    "msub",
+    "msubsup",
+    "msup",
+    "mtable",
+    "mtd",
+    "mtext",
+    "mtr",
+    "mlabeledtr",
+    "munder",
+    "munderover",
+    "menclose",
+    "none"
+];
+
+# The elements whose content is text alone. An HTML parser reads what is inside
+# the five token elements as HTML, so an element there would not be MathML in a
+# browser; `annotation` carries source text.
+def const TEXT_ONLY as list of string init ["mi", "mn", "mo", "ms", "mtext", "annotation"];
+
+# The attributes accepted, on any element: presentation and layout. None runs,
+# links or fetches.
+def const ATTRIBUTES as list of string init [
+    "xmlns",
+    "display",
+    "alttext",
+    "id",
+    "class",
+    "dir",
+    "displaystyle",
+    "scriptlevel",
+    "mathvariant",
+    "mathsize",
+    "mathcolor",
+    "mathbackground",
+    "encoding",
+    "form",
+    "fence",
+    "separator",
+    "stretchy",
+    "symmetric",
+    "largeop",
+    "movablelimits",
+    "accent",
+    "accentunder",
+    "lspace",
+    "rspace",
+    "minsize",
+    "maxsize",
+    "linethickness",
+    "numalign",
+    "denomalign",
+    "bevelled",
+    "width",
+    "height",
+    "depth",
+    "voffset",
+    "notation",
+    "columnalign",
+    "rowalign",
+    "columnspacing",
+    "rowspacing",
+    "columnlines",
+    "rowlines",
+    "columnspan",
+    "rowspan",
+    "frame",
+    "framespacing",
+    "equalrows",
+    "equalcolumns",
+    "side",
+    "minlabelspacing",
+    "align",
+    "lquote",
+    "rquote",
+    "scriptminsize",
+    "scriptsizemultiplier",
+    "intent",
+    "arg"
+];
 
 /**
  * The MathML namespace.
@@ -52,22 +158,24 @@ export func namespace() {
     return NS;
 }
 
-# safeElement checks one element and everything under it.
-func safeElement(e as xml.Value) {
-    if (xml.namespace($e) != NS) {
+# safeElement checks one element and everything under it against the lists.
+# The tag is compared as written, unprefixed, so the name an HTML parser reads
+# is the name checked.
+func safeElement(e as xml.Value) as bool {
+    def name as string init xml.tag($e);
+    if (xml.namespace($e) != NS or not lists.contains(ELEMENTS, $name)) {
         return false;
     }
-    for (def name in xml.attrs($e)) {
-        def lower as string init strings.lower($name);
-        if ($lower == "xmlns") {
-            continue;
-        }
-        if (strings.startsWith($lower, "on") or lists.contains(UNSAFE, $lower) or
-            strings.contains($lower, ":")) {
+    for (def attr in xml.attrs($e)) {
+        if (not lists.contains(ATTRIBUTES, $attr)) {
             return false;
         }
     }
-    for (def c in xml.children($e)) {
+    def children as list of xml.Value init xml.children($e);
+    if (len($children) > 0 and lists.contains(TEXT_ONLY, $name)) {
+        return false;
+    }
+    for (def c in $children) {
         if (not safeElement($c)) {
             return false;
         }
@@ -76,14 +184,22 @@ func safeElement(e as xml.Value) {
 }
 
 /**
- * Whether markup is one `<math>` element this module accepts: well-formed, all
- * MathML, and nothing in it that runs or fetches.
+ * Whether markup is one `<math>` element this module accepts: well-formed, and
+ * every element and attribute in it on the allow-list.
  * @param markup {string} the element as text
  * @return {bool} true when it is accepted
  */
 export func accepted(markup as string) {
     def text as string init strings.trim($markup);
     if (not regex.matches(OPENER, $text)) {
+        return false;
+    }
+    # The markup reaches the page as written, so it has to read the same to an
+    # HTML parser as to the XML one that checked it. A comment, a CDATA section
+    # or a processing instruction is where the two part company: inside a token
+    # element an HTML parser ends `<![CDATA[` at the first `>` and reads what
+    # follows as markup.
+    if (strings.contains($text, "<!") or strings.contains($text, "<?")) {
         return false;
     }
     try {

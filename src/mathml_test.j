@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `mathml.j`, run by `jennifer test src/mathml_test.j`.
@@ -148,4 +148,28 @@ func testEachDisplayLineIsCentredOnItsOwn() {
         strings.replicate(convert.fromCodepoint(0xA0), 2) + " abcdef");
     # Wider than the column: no padding, the layout wraps it.
     testing.assertEqual(centredTex("abcdefghijkl", 10)[0].text, "abcdefghijkl");
+}
+
+# A browser reads what is inside `mi`, `mo`, `mn`, `ms`, `mtext` and
+# `annotation-xml` as HTML. To the XML parser a `<script>` there is a MathML
+# element with no attributes; to Chromium it is a script. Only listed elements
+# and attributes pass, the token elements hold text alone, and nothing in which
+# the two parsers can read the markup differently is accepted.
+func testWhatABrowserWouldReadAsHtmlIsRefused() {
+    testing.assertFalse(accepted(OPEN + "<mtext><script>alert(1)</script></mtext></math>"));
+    testing.assertFalse(accepted(OPEN + '<mi><iframe srcdoc="x"></iframe></mi></math>'));
+    testing.assertFalse(accepted(OPEN + '<mtext><img src="x" onerror="alert(1)"/></mtext></math>'));
+    testing.assertFalse(accepted(OPEN + "<mrow><script>alert(1)</script></mrow></math>"));
+    testing.assertFalse(accepted(OPEN + '<mrow><iframe srcdoc="x"></iframe></mrow></math>'));
+    testing.assertFalse(accepted(
+        OPEN + '<annotation-xml encoding="text/html"><b>x</b></annotation-xml></math>'));
+    testing.assertFalse(accepted(OPEN + "<annotation><mi>x</mi></annotation></math>"));
+    def toggle as string init '<maction actiontype="toggle"><mi>x</mi></maction>';
+    testing.assertFalse(accepted(OPEN + $toggle + "</math>"));
+    testing.assertFalse(accepted(OPEN + '<mi srcdoc="x">x</mi></math>'));
+    testing.assertFalse(accepted(
+        OPEN + "<mi><![CDATA[ x><img src=x onerror=alert(1)> ]]></mi></math>"));
+    testing.assertFalse(accepted(OPEN + "<mi>x<!-- c --></mi></math>"));
+    testing.assertFalse(accepted(OPEN + "<MI>x</MI></math>"));
+    testing.assertTrue(accepted(OPEN + '<mtext mathvariant="bold">a &lt; b</mtext></math>'));
 }
