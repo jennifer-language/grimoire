@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `layout.j`, run by `jennifer test src/layout_test.j`.
@@ -164,6 +164,23 @@ func testNavHtmlMarksTheCurrentPage() {
 func testNavHtmlWritesHrefsRelativeToThePage() {
     def html as string init navHtml(navItems(outline(), true), "guide/two.html", "../");
     testing.assertContains($html, 'href="../one.html"');
+}
+
+# An outline target is refused unless it is a path inside the book; should one
+# reach the sidebar or the pager all the same, its scheme is not followed.
+func testAScriptTargetIsNeverALiveLink() {
+    def items as list of NavItem init [
+        NavItem{kind: summary.pageKind(), label: "X", out: "javascript:alert(1)", level: 0}
+    ];
+    def nav as string init navHtml($items, "one.html", "");
+    testing.assertFalse(strings.contains($nav, "javascript:"));
+    testing.assertContains($nav, 'href="#"');
+    def v as View init view();
+    $v.prevTitle = "P";
+    $v.prevHref = "javascript:alert(1)";
+    $v.nextTitle = "N";
+    $v.nextHref = "JavaScript:alert(2)";
+    testing.assertFalse(strings.contains(strings.lower(pager($v)), "javascript:"));
 }
 
 func testADraftIsNotALink() {
@@ -426,7 +443,8 @@ func testHeadPreloadsAThemesWebFonts() {
     def html as string init head($c, $v, noBrand());
     testing.assertContains(
         $html,
-        '<link rel="preload" href="../assets/fonts/a.woff2" as="font" type="font/woff2" crossorigin>');
+        '<link rel="preload" href="../assets/fonts/a.woff2" as="font" type="font/woff2"' +
+            " crossorigin>");
     testing.assertContains($html, 'href="../assets/fonts/b.woff" as="font" type="font/woff"');
     testing.assertFalse(strings.contains($html, "c.ttf"));
     testing.assertFalse(strings.contains($html, "logo.svg"));

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `summary.j`, run by `jennifer test src/summary_test.j`.
@@ -86,7 +86,6 @@ func testLinkPartsAcceptsAnEmptyTarget() {
 func testLinkPartsRejectsNonLinks() {
     testing.assertEqual(len(linkParts("plain")), 0);
     testing.assertEqual(len(linkParts("[unclosed")), 0);
-    testing.assertEqual(len(linkParts("[title](unclosed")), 0);
 }
 
 # --- advance and renderNumber ----------------------------------------
@@ -378,5 +377,54 @@ func testMarkdownFilesIsSorted() {
         testing.assertTrue($previous == "" or $previous < $rel);
         $previous = $rel;
     }
+    fs.removeAll($root);
+}
+
+# --- links that are entries, read whole -------------------------------
+
+# What `parse` refused, or "" when it read the outline.
+func refusalOf(text as string) {
+    try {
+        parse($text);
+    } catch (e) {
+        testing.assertEqual($e.kind, "grimoire");
+        return $e.message;
+    }
+    return "";
+}
+
+# A target holds parentheses the way Markdown reads them, balanced; anything
+# after the link would be lost, so it is refused rather than dropped.
+func testATargetMayHoldBalancedParentheses() {
+    def entries as list of Entry init parse("- [Notes](notes(2026).md)\n");
+    testing.assertEqual($entries[0].src, "notes(2026).md");
+    testing.assertContains(refusalOf("- [Title](a.md) and more\n"), "text after the link");
+    testing.assertContains(refusalOf("- [Title](a.md)(b.md)\n"), "text after the link");
+    testing.assertContains(refusalOf("- [Title](unclosed\n"), "not closed");
+    testing.assertContains(refusalOf("- [Title](a(b.md\n"), "not closed");
+}
+
+# The outline decides what is read and where it is written, so a target that
+# is not a path inside the book stops the build: it would read outside the
+# source and write outside the site, or put a script behind a sidebar link.
+func testATargetOutsideTheBookIsRefused() {
+    testing.assertContains(refusalOf("- [O](../outside.md)\n"), "outside the source directory");
+    testing.assertContains(refusalOf("- [O](guide/../../outside.md)\n"), "outside the source");
+    testing.assertContains(refusalOf("- [O](/etc/passwd.md)\n"), "is absolute");
+    testing.assertContains(refusalOf("- [O](javascript:alert(1))\n"), "not a path inside the book");
+    testing.assertContains(refusalOf("[O](https://example.com/x.md)\n"), "not a path inside");
+    testing.assertContains(refusalOf("- [O](.)\n"), "outside the source directory");
+    testing.assertEqual(refusalOf("- [In](guide/../in.md)\n"), "");
+}
+
+# `--src docs/` walks with a prefix that is not `dir` plus a slash; every name
+# comes back whole, a one-letter one included. (`src = "."` is the other such
+# prefix; `util.relativeTo`, which this uses, is tested for it.)
+func testMarkdownFilesKeepsWholeNamesWhateverTheDirectoryLooksLike() {
+    def root as string init fixture("prefix");
+    fs.writeString(path.join($root, "a.md"), "# A\n");
+    testing.assertEqual(
+        markdownFiles($root + "/"),
+        ["a.md", "alpha.md", "guide/setup.md", "index.md"]);
     fs.removeAll($root);
 }

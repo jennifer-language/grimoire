@@ -29,6 +29,18 @@ instead, so the entry reads `7. Peripherals` in every place a title appears -
 the sidebar, the pager, the search index, the PDF bookmarks. The same rule
 applies to a title starting with `#`, `>`, `-` or a table pipe.
 
+An entry is one link alone on its line. Each of these stops the build, naming
+the line:
+
+| | |
+| - | - |
+| text after the link | `- [Setup](setup.md) (draft)` |
+| a target that is not closed | `- [Setup](setup.md` |
+| a target that is not a path inside `src` | `../notes.md`, `/etc/x.md`, `https://example.com/x.md`, `javascript:...` |
+
+Parentheses in a target are read the way Markdown reads them, balanced:
+`[Notes](notes(2026).md)` names `notes(2026).md`.
+
 The one consequence worth knowing: a title taken literally is taken *entirely*
 literally, so `7. A **bold** word` shows its asterisks. A title that does not
 open a block keeps its Markdown, and that covers everything else, `1)` and `1.A`
@@ -85,9 +97,10 @@ A heading can name its own anchor:
 The name is the anchor **everywhere** - the heading, the contents list, the
 search index - so a cross-reference to `#tapes` works from any page. It goes
 through the same slug rule as a generated anchor (lowercased, punctuation
-dropped), and it is registered like one, so a later heading that would have
-produced the same slug gets `-1` rather than a duplicate id. Use it when a URL
-was published once and the heading has to change.
+dropped), and it is kept wherever it stands: a generated anchor that would
+produce the same slug, before or after it, gets `-1` instead. Two headings on one
+page naming the same anchor stop the build, naming the chapter. Use it when a
+URL was published once and the heading has to change.
 
 A link or an image can take a class:
 

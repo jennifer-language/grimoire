@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The page shell: the document head, the top bar with its colour-mode selector
@@ -216,7 +216,10 @@ func navRow(item as NavItem, current as string, root as string) {
     if ($item.out == $current) {
         $marker = ' aria-current="page"';
     }
-    return "<li" + $level + '><a href="' + attrEsc($root + $item.out) + '"' + $marker + ">" +
+    # The outline refuses a target that is not a path inside the book; the gate
+    # here is the second line, so no outline can put a script behind a link.
+    return "<li" + $level + '><a href="' + attrEsc(html.safeUrl($root + $item.out)) + '"' +
+        $marker + ">" +
         $item.label + "</a></li>";
 }
 
@@ -318,13 +321,15 @@ func pager(v as View) {
     def out as string init '<nav class="gr-pager" aria-label="' +
         attrEsc(locale.tr("chapterNav")) + '">';
     if ($v.prevTitle != "") {
-        $out = $out + '<a class="gr-prev" href="' + attrEsc($v.prevHref) + '" rel="prev">' +
+        $out = $out + '<a class="gr-prev" href="' + attrEsc(html.safeUrl($v.prevHref)) +
+            '" rel="prev">' +
             '<span class="gr-dir">' + html.escape(locale.tr("previous")) +
             '</span><span class="gr-title">' +
             $v.prevTitle + "</span></a>";
     }
     if ($v.nextTitle != "") {
-        $out = $out + '<a class="gr-next" href="' + attrEsc($v.nextHref) + '" rel="next">' +
+        $out = $out + '<a class="gr-next" href="' + attrEsc(html.safeUrl($v.nextHref)) +
+            '" rel="next">' +
             '<span class="gr-dir">' + html.escape(locale.tr("next")) +
             '</span><span class="gr-title">' +
             $v.nextTitle + "</span></a>";

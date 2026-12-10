@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `util.j`, run by `jennifer test src/util_test.j`.
@@ -252,4 +252,30 @@ func testIsThematicBreakRejectsMixedMarkers() {
 func testIsThematicBreakRejectsAnythingElseOnTheLine() {
     testing.assertFalse(isThematicBreak("--- text"));
     testing.assertFalse(isThematicBreak("# Heading"));
+}
+
+# --- relativeTo ----------------------------------------------------
+#
+# `fs.walk` prefixes what it yields with the directory it was given - except for
+# `.`, where it does not. Cutting `len(srcDir) + 1` characters off the front was
+# right for `src = "docs"` and took two characters off every name for
+# `src = "."`: a book built that way published `sources/program.txt` as
+# `urces/program.txt`, and its own chapter `a.md` became an asset called `md`,
+# because the truncation happened before the extension was tested.
+
+func testARelativePathIsWhatIsLeftAfterTheRoot() {
+    testing.assertEqual(relativeTo("docs", "docs/index.md"), "index.md");
+    testing.assertEqual(relativeTo("docs", "docs/guide/a.png"), "guide/a.png");
+    testing.assertEqual(relativeTo("docs/", "docs/a.png"), "a.png");
+    testing.assertEqual(relativeTo("/abs/docs", "/abs/docs/a.png"), "a.png");
+}
+
+# The case that was broken: a walk of `.` yields bare names, and they are already
+# relative to the root.
+func testAWalkOfTheWorkingDirectoryKeepsWholeNames() {
+    testing.assertEqual(relativeTo(".", "sources/program.txt"), "sources/program.txt");
+    testing.assertEqual(relativeTo(".", "notes.csv"), "notes.csv");
+    testing.assertEqual(relativeTo(".", "a.md"), "a.md");
+    testing.assertEqual(relativeTo(".", "./a.md"), "a.md");
+    testing.assertEqual(relativeTo(".", ".hidden/secret.txt"), ".hidden/secret.txt");
 }

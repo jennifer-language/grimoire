@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The book outline: a `SUMMARY.md` parser in the mdBook shape (part headings,
@@ -115,9 +115,23 @@ func stripMarker(text as string) {
     return "";
 }
 
+# refuse stops the build over an outline line it cannot read as one.
+func refuse(line as string, message as string) {
+    throw Error{
+        kind: "grimoire",
+        message: "SUMMARY.md: " + $line + ": " + $message,
+        file: "SUMMARY.md",
+        line: 0,
+        col: 0
+    };
+}
+
 # linkParts pulls `[title](target)` apart into `[title, target]`, or returns an
-# empty list when the text is not a single Markdown link. Nested brackets are not
-# supported, matching the Markdown module's own inline scanner.
+# empty list when the text is not a Markdown link at all. Nested brackets in the
+# title are not supported, matching the Markdown module's own inline scanner;
+# parentheses in the target are, balanced, as Markdown reads them. A link with
+# no closing parenthesis, or with anything after it, is an error: the line was
+# meant as an entry, and part of it would be lost.
 func linkParts(text as string) {
     def empty as list of string;
     if (not strings.startsWith($text, "[")) {
@@ -127,13 +141,48 @@ func linkParts(text as string) {
     if ($mid < 0) {
         return $empty;
     }
-    def close as int init strings.indexOf($text[$mid..len($text)], ")");
-    if ($close < 0) {
-        return $empty;
+    def depth as int init 1;
+    def at as int init $mid + 2;
+    def chars as list of string init strings.chars($text);
+    while ($at < len($chars) and $depth > 0) {
+        if ($chars[$at] == "(") {
+            $depth = $depth + 1;
+        } elseif ($chars[$at] == ")") {
+            $depth = $depth - 1;
+        }
+        $at = $at + 1;
     }
-    def title as string init $text[1..$mid];
-    def target as string init $text[$mid + 2..$mid + $close];
+    if ($depth > 0) {
+        refuse($text, "the link target is not closed");
+    }
+    if (strings.trim(strings.join($chars[$at..len($chars)], "")) != "") {
+        refuse($text, "text after the link; an entry is one link alone");
+    }
+    def title as string init strings.join($chars[1..$mid], "");
+    def target as string init strings.join($chars[$mid + 2..$at - 1], "");
     return [strings.trim($title), strings.trim($target)];
+}
+
+# chapterPath is an outline target as a path inside the source directory, or an
+# error for one that is not: a URL or any other scheme, an absolute path, or a
+# path that climbs out. The outline decides which files are read and where the
+# pages are written, so a target outside the book would read outside the source
+# and write outside the site.
+func chapterPath(line as string, target as string) {
+    def slashed as string init strings.replace($target, "\\", "/");
+    def colon as int init strings.indexOf($slashed, ":");
+    def slash as int init strings.indexOf($slashed, "/");
+    if ($colon >= 0 and ($slash < 0 or $colon < $slash)) {
+        refuse($line, "the target " + $target + " is not a path inside the book");
+    }
+    if (strings.startsWith($slashed, "/")) {
+        refuse($line, "the target " + $target + " is absolute; write it relative to SUMMARY.md");
+    }
+    def src as string init util.cleanPath($slashed);
+    if ($src == "" or $src == ".." or strings.startsWith($src, "../")) {
+        refuse($line, "the target " + $target + " is outside the source directory");
+    }
+    return $src;
 }
 
 # nextNumber advances the dotted section counter to `level` and renders it. The
@@ -218,9 +267,13 @@ func headingText(trimmed as string, hashes as int) {
  * numbered continuously across the book), a bare `[Title](path.md)` prefix or
  * suffix chapter, a `- [Title]()` draft, and a `---` separator. Anything else -
  * prose, HTML comments, blank lines - is ignored, so a hand-maintained SUMMARY
- * with notes in it still parses.
+ * with notes in it still parses. A line that is meant as a link but cannot be
+ * read as one entry is an error, and so is a target that is not a path inside
+ * the source directory.
  * @param text {string} the `SUMMARY.md` source
  * @return {list of Entry} the outline, in reading order
+ * @throws {Error} kind "grimoire" for a link that is not closed, text after a
+ *   link, and a target that is a URL, absolute, or outside the book
  */
 export func parse(text as string) {
     def out as list of Entry;
@@ -274,7 +327,7 @@ export func parse(text as string) {
             };
             continue;
         }
-        def src as string init util.cleanPath($target);
+        def src as string init chapterPath($trimmed, $target);
         def number as string init "";
         # Prefix and suffix chapters (a link with no list marker) sit outside the
         # numbering, exactly as they do in mdBook.
@@ -298,12 +351,11 @@ export func parse(text as string) {
 # relative to `dir`, sorted so the generated outline is deterministic.
 func markdownFiles(dir as string) {
     def out as list of string;
-    def prefix as int init len($dir) + 1;
     for (def st in fs.walk($dir)) {
         if ($st.isDir) {
             continue;
         }
-        def rel as string init $st.path[$prefix..len($st.path)];
+        def rel as string init util.relativeTo($dir, $st.path);
         if (strings.lower(path.ext($rel)) != ".md") {
             continue;
         }
