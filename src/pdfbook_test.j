@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `pdfbook.j`, run by `jennifer test src/pdfbook_test.j`.
@@ -339,8 +339,8 @@ func testDrawableAcceptsRastersOnly() {
 }
 
 # What is drawable and present is loaded once and keyed by the target as the
-# document writes it; everything else is left out, and the layout falls back to
-# the alt text for those.
+# document writes it; an SVG with no PNG beside it and a URL are left out, and
+# the layout falls back to the alt text for those.
 func testPicturesLoadsWhatItCanDraw() {
     def root as string init fs.makeTempDir(os.tempDir(), "grimoire-pdf-pictures-");
     fs.mkdirAll(path.join($root, "shots"));
@@ -349,13 +349,37 @@ func testPicturesLoadsWhatItCanDraw() {
     def c as config.Config init book();
     $c.srcDir = $root;
     def md as string init "![a](shots/a.png)\n\n![again](shots/a.png)\n\n" +
-        "![d](shots/d.svg)\n\n![gone](shots/missing.png)\n\n![x](https://e.com/x.png)\n";
+        "![d](shots/d.svg)\n\n![x](https://e.com/x.png)\n";
     def imgs as map of string to pdf.Image init pictures($c, onePiece($md));
     testing.assertEqual(len(maps.keys($imgs)), 1);
     testing.assertTrue(maps.has($imgs, "shots/a.png"));
     testing.assertEqual($imgs["shots/a.png"].width, 8);
     testing.assertEqual($imgs["shots/a.png"].height, 8);
     fs.removeAll($root);
+}
+
+func picturesOfAMissingFile() {
+    def root as string init fs.makeTempDir(os.tempDir(), "grimoire-pdf-missing-");
+    defer fs.removeAll($root);
+    def c as config.Config init book();
+    $c.srcDir = $root;
+    pictures($c, onePiece("![gone](shots/missing.png)\n"));
+}
+
+func picturesOfAnUnreadableFile() {
+    def root as string init fs.makeTempDir(os.tempDir(), "grimoire-pdf-unreadable-");
+    defer fs.removeAll($root);
+    fs.writeString(path.join($root, "broken.png"), "not a png");
+    def c as config.Config init book();
+    $c.srcDir = $root;
+    pictures($c, onePiece("![broken](broken.png)\n"));
+}
+
+# A picture the printable book would draw that is not there, or not a picture,
+# stops the build: a page with a hole where a figure was is not the book.
+func testAPictureThatCannotBeDrawnIsAnError() {
+    testing.assertThrows("picturesOfAMissingFile", "grimoire");
+    testing.assertThrows("picturesOfAnUnreadableFile", "grimoire");
 }
 
 # The resource names follow reading order, because the layout registers one PDF

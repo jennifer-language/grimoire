@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The printable build: the whole book as one paginated PDF, each chapter parsed
@@ -23,6 +23,7 @@ use strings;
 use convert;
 use regex;
 use maps;
+use lists;
 use fs;
 use path;
 use time;
@@ -1080,40 +1081,63 @@ func imageTargets(md as string) {
 # order-dependent - a directory listing, a set - would name the same picture
 # differently on two runs and break the promise that `--jobs` cannot change a
 # byte of the output.
+#
+# A picture the book names and the printable book would draw, but that is not
+# there or cannot be read, stops the build: a page with a hole where a figure
+# was is not the book that was written. An SVG with no PNG beside it is not such
+# a picture; the layout cannot draw one, and the site carries it.
 func pictures(c as config.Config, pieces as list of Piece) {
-    def urls as list of string;
-    for (def p in $pieces) {
-        for (def url in imageTargets($p.text)) {
-            $urls[] = $url;
-        }
-    }
     def out as map of string to pdf.Image init {};
     def n as int init 0;
-    for (def url in $urls) {
-        if (maps.has($out, $url) or util.isExternal($url) or strings.startsWith($url, "/")) {
-            continue;
-        }
-        def file as string init rasterFor($c, $url);
-        if ($file == "") {
-            continue;
-        }
-        if (not fs.isFile($file)) {
-            if ($c.verbose) {
-                io.printf("  image %s is not in the source tree\n", $url);
+    for (def p in $pieces) {
+        for (def url in imageTargets($p.text)) {
+            if (maps.has($out, $url) or util.isExternal($url) or strings.startsWith($url, "/")) {
+                continue;
             }
-            continue;
-        }
-        try {
-            $out[$url] = pdf.loadImage("img" + convert.toString($n), fs.readBytes($file));
+            def file as string init rasterFor($c, $url);
+            if ($file == "") {
+                continue;
+            }
+            $out[$url] = loadPicture($p.src, $url, $file, "img" + convert.toString($n));
             $n = $n + 1;
             if ($c.verbose) {
                 io.printf("  image %s\n", $url);
             }
-        } catch (e) {
-            io.printf("  image %s could not be embedded: %s\n", $url, $e.message);
         }
     }
     return $out;
+}
+
+# loadPicture reads one picture for the layout, refusing one that is not there
+# or that the layout cannot read. A generic kind passes through.
+func loadPicture(chapter as string, url as string, file as string, name as string) as pdf.Image {
+    if (not fs.isFile($file)) {
+        refuseImage($chapter, $url, "no such file in the book");
+    }
+    try {
+        return pdf.loadImage($name, fs.readBytes($file));
+    } catch (e) {
+        if (lists.contains(["limit", "timeout", "closed", "cancelled"], $e.kind)) {
+            throw $e;
+        }
+        refuseImage($chapter, $url, "cannot be drawn: " + $e.message);
+    }
+    return pdf.loadImage($name, fs.readBytes($file));
+}
+
+# refuseImage stops the printable book over a picture it cannot draw.
+func refuseImage(chapter as string, url as string, why as string) {
+    def where as string init $chapter;
+    if ($where == "") {
+        $where = "the book";
+    }
+    throw Error{
+        kind: "grimoire",
+        message: $where + ": image " + $url + ": " + $why,
+        file: $chapter,
+        line: 0,
+        col: 0
+    };
 }
 
 /**
