@@ -27,17 +27,18 @@ src/
   assets/           vendored: the Jennifer highlight.js grammar
   search.j          the search index
   agents.j          llms.txt and the JSON index, for a reader that is a program
-  plugin.j          the plugin contract: run a program over the book
+  plugin.j          the plugin contract: load a module or run a program over the book
   pluginkit.j       the plugin side of it, for every plugin written in Jennifer
+  pluginwork.j      bounded concurrent work for plugins, apart from the kit
   mathml.j          MathML in a chapter, for the site, the EPUB, print and search
   pdfbook.j         the printable build
   serve.j           the local preview server
   util.j            slugs, paths, text helpers
   version.j         the version number, and the only copy of it in the sources
   *_test.j          one white-box test overlay per module, run by jennifer test
-plugins/            the nine that ship, found by name beside Grimoire
+plugins/            the twelve that ship, found by name beside Grimoire
   grimoire-NAME     the launcher: read stdin, run the module, exit its status
-  NAME.j            the module, where the work is
+  NAME.j            the module, where the work is; Grimoire loads it and calls reply
   NAME_test.j       its overlay, run by scripts/test.sh with the rest
 plugins-src/        third-party plugins to bake into the image; empty here
 examples/
@@ -177,7 +178,9 @@ anchors at `#repl-cmdjenniferreplgo`, not `#repl-cmd-jennifer-repl-go`. Getting
 this wrong is quiet - the page still builds, and only the links break - so it is
 worth stating: whitespace becomes a dash, runs of it are preserved, letters and
 digits (including non-ASCII) are kept, and everything else vanishes. A repeated
-heading gets a `-1`, `-2` suffix in document order.
+heading gets a `-1`, `-2` suffix in document order, skipping any id already on
+the page and any a heading names with `{#name}`, so no two ids on a page are
+the same.
 
 Links are rewritten to match: `[x](guide/syntax.md#anchor)` becomes
 `guide/syntax.html#anchor`, and a directory's `README.md` folds onto its
@@ -340,15 +343,18 @@ would mean Grimoire laying the book out page by page itself.
 ## The plugins that ship
 
 `plugins/` holds twelve: a launcher, the module beside it, and a test overlay
-for that module, each with a book of its own under `examples/`. They reach Grimoire
-through the same JSON contract a third-party plugin uses - shipping them in-tree
-is how they are distributed, not a shortcut around the extension point - and
-`scripts/test.sh` and the pipeline treat them as Grimoire's own code, because
-they are released together and break together.
+for that module, each with a book of its own under `examples/`. Grimoire loads
+the module and calls its `reply` with the same JSON request a third-party
+plugin gets, and reads the same reply back; the launcher runs the same module
+as a program for any other host. Shipping them in-tree is how they are
+distributed, not a shortcut around the extension point, and `scripts/test.sh`
+and the pipeline treat them as Grimoire's own code, because they are released
+together and break together.
 
 What they share is `src/pluginkit.j`, which each imports as
 `../src/pluginkit.j`: reading and checking the request, the replies, errors,
-typed settings, CommonMark fences, and running other programs. Grimoire's own
+typed settings, CommonMark fences, running other programs, and the `run`
+wrapper a launcher exits through. Grimoire's own
 `plugin.j` takes the api version, the feature list and its `PATH` lookup from
 it too, so the two ends of the contract cannot drift apart. The kit imports only
 the standard library, because a plugin published on its own carries a copy of

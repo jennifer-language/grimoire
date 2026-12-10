@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `redirects.j`, run by `jennifer test redirects_test.j`.
@@ -156,9 +156,9 @@ func testAStubOutsideTheSiteIsRefused() {
 }
 
 func testTheReplyCarriesOnlyTheListsItHas() {
-    testing.assertEqual(reply("", ""), '{"api":1}');
-    testing.assertEqual(reply("a.html", ""), '{"api":1,"written":["a.html"]}');
-    testing.assertContains(reply("a.html", "careful"), '"warnings":["careful"]');
+    testing.assertEqual(replyOf("", ""), '{"api":1}');
+    testing.assertEqual(replyOf("a.html", ""), '{"api":1,"written":["a.html"]}');
+    testing.assertContains(replyOf("a.html", "careful"), '"warnings":["careful"]');
 }
 
 func aRedirectThatIsNotAString() {

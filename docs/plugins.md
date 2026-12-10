@@ -1,13 +1,16 @@
 # Plugins
 
-A plugin is a program Grimoire runs while it builds. It reads the book on
-standard input as JSON, writes the rewritten chapters back on standard output,
-and can be written in any language.
+A plugin is code Grimoire runs while it builds. It is handed the book as JSON
+and answers with JSON: the rewritten chapters, or what it wrote. It runs one of
+two ways, with the same request and the same reply:
 
-It is a program rather than a module because Jennifer resolves `import` at parse
-time: an installed Grimoire cannot load code it was not built with. Running a
-program is the extension point that leaves, and it costs one process and one
-JSON round trip per plugin per build.
+| Mode | What it is | Runs on |
+| - | - | - |
+| **module** | a Jennifer module Grimoire loads into the build with the `plugin` library and calls: `reply(request) as string` | `jennifer` and `jennifer-tiny`, unless its header asks for a capability `jennifer-tiny` lacks |
+| **program** | an executable in any language: the request on stdin, the reply on stdout, exit status `0` | `jennifer` only, which can start a process |
+
+The twelve plugins that ship are modules. A plugin of your own is a program
+unless its table says `module`.
 
 There are two kinds:
 
@@ -24,16 +27,24 @@ Name it in `grimoire.toml`. An empty table is enough:
 [preprocessor.include]
 ```
 
-That runs `grimoire-include`: a plugin is an executable named `grimoire-NAME`,
-looked for beside Grimoire - in the `plugins/` directory of wherever it is
-installed - and then on `PATH`. The prefix is what makes one findable and its
-name readable in a configuration file. When there is no `grimoire-NAME`, the
-same places are searched for `cantrip-NAME`:
-[Cantrip](https://cantrip.jennifer-lang.dev/plugins.html) speaks this contract
-too, so a preprocessor written for its slide decks runs over a book, and the
-other way round.
+That runs the `include` plugin. A table with no `command` or `module` looks for
+`grimoire-NAME` beside Grimoire - in the `plugins/` directory of wherever it is
+installed - and then on `PATH`. A shipped plugin found beside Grimoire is its
+module `plugins/NAME.j`, loaded into the build; anything else of that name is a
+program. When there is no `grimoire-NAME`, the same places are searched for
+`cantrip-NAME`: [Cantrip](https://cantrip.jennifer-lang.dev/plugins.html) speaks
+this contract too, so a preprocessor written for its slide decks runs over a
+book, and the other way round.
 
-Set `command` for anything else, and `args` for arguments that come before the
+`module` names a Jennifer module of your own, loaded the same way:
+
+```toml
+[preprocessor.diagrams]
+module = "tools/diagrams.j"
+style = "dark"
+```
+
+Set `command` for a program, and `args` for arguments that come before the
 request:
 
 ```toml
@@ -43,10 +54,22 @@ args = ["--strict"]
 style = "dark"
 ```
 
-A `command` with a `/` in it is a path, used as written - which is how a book
-points at a plugin it keeps in its own repository, needing nothing installed.
+A `module`, and a `command` with a `/` in it, is a path relative to the
+directory the build runs in, or absolute - which is how a book points at a
+plugin it keeps in its own repository, needing nothing installed. These keys
+are Grimoire's own:
+
+| Key | Type | Default | Meaning |
+| - | - | - | - |
+| `module` | string | `""` | a `.j` module to load into the build; not with `command` or `args` |
+| `command` | string | `grimoire-NAME` | the program to run |
+| `args` | list of string | `[]` | arguments before the request; a shipped plugin given `args` runs as its launcher, a program |
+| `timeout` | int | `600` | seconds a program may run before it is stopped, with its children; `0` for no limit. A module runs in the build and has none |
+
 Every other key in the table is the plugin's own; Grimoire passes them through
-without reading them.
+without reading them, `command` and `args` included, `module` and `timeout`
+not. A key of Grimoire's with the wrong type, `module` that does not end in `.j`,
+and `module` beside `command` or `args` stop the build.
 
 A renderer is configured the same way, under `[renderer.NAME]`:
 
@@ -57,17 +80,23 @@ baseUrl = "https://example.com/manual/"
 
 Preprocessors run in the order the file lists them, each over what the last
 produced, once for the whole book, before any chapter is rendered. Renderers run
-after everything else, site and PDF both on disk. A plugin that exits non-zero
-stops the build, and its standard error is reported:
+after everything else, site and PDF both on disk. A plugin that fails stops the
+build. A module's error is reported with its place, a program's with its
+standard error:
 
 ```
-grimoire: preprocessor include: exited 1: grimoire-include: nope.j: no such file
+grimoire: preprocessor include: index.md:3: nope.j: no such file
+grimoire: preprocessor diagrams: exited 1: diagrams: dot not found
+grimoire: renderer slow: /home/you/book/tools/slow did not finish within 600 s (set `timeout` in its table)
 ```
 
-Nothing is discovered automatically. A program has to be named in the file
+A generic error kind a plugin raises keeps its kind: `"limit"` for a cap it
+reached, `"timeout"` for a program stopped at its `timeout`.
+
+Nothing is discovered automatically. A plugin has to be named in the file
 before Grimoire will run it - and once it is, it runs with your permissions and
-can do anything you can. Grimoire itself reaches the network for nothing; a
-plugin is your decision.
+can do anything you can; a module runs inside the build itself, with no sandbox.
+Grimoire itself reaches the network for nothing; a plugin is your decision.
 
 Which is why the build says what it runs rather than only that it ran:
 
@@ -76,21 +105,27 @@ grimoire plugins            # what this book would run, and where each came from
 grimoire build --verbose    # the same path, printed as each one starts
 ```
 
-A plugin whose program came from `PATH`, or from somewhere else on the machine,
-is reported as a build warning - not refused, because the book naming it is the
+A plugin that came from `PATH`, or from somewhere else on the machine, is
+reported as a build warning - not refused, because the book naming it is the
 gate, but said out loud, because that is the one part of a build that reading
-the book's own repository does not show you. A program that ships with Grimoire
-or sits inside the book passes without comment.
+the book's own repository does not show you. One that ships with Grimoire or
+sits inside the book passes without comment.
 
-Preprocessors need the default `jennifer` binary. `jennifer-tiny` has no way to
-start a process and says so rather than building a book with the plugin silently
-skipped.
+On `jennifer-tiny`, which cannot start a process, a module plugin runs and a
+program plugin stops the build. A module whose header asks for a capability
+`jennifer-tiny` lacks (`# pragma-jennifer-capability: exec`) stops it too,
+naming the plugin, rather than building a book with the plugin silently
+skipped:
+
+```
+grimoire: preprocessor lastmod: /opt/grimoire/plugins/lastmod.j needs the `exec` capability, which this interpreter does not have; build with the default `jennifer`
+```
 
 ## What ships
 
 Twelve, installed with Grimoire in its own `plugins/` directory rather than onto
-`PATH`. They are found by name anyway, and `grimoire` stays the only command
-installed - `grimoire<TAB>` completes to a word rather than stopping at a prefix
+`PATH`, each a module and a launcher that runs the module as a program. They
+are found by name anyway, and `grimoire` stays the only command installed - `grimoire<TAB>` completes to a word rather than stopping at a prefix
 shared with every plugin. **None of them is enabled by default**; a plugin runs
 because `grimoire.toml` names it, and `grimoire plugins` says which ones this
 book would run.
@@ -112,7 +147,9 @@ book would run.
 
 Ten of the twelve need nothing installed. `grimoire-feed` and `grimoire-lastmod`
 ask git for dates and write nothing without a checkout; `grimoire-linkcheck`
-reaches the network only when `external` is on.
+reaches the network only when `external` is on. Those three declare the `exec`
+or `net` capability, so they need the default `jennifer`; the other nine run on
+`jennifer-tiny` as well.
 
 Each one has a book of its own under `examples/` in the Grimoire repository,
 small enough to read in one screen, which the pipeline builds on every push.
@@ -130,6 +167,10 @@ It pulls a file into a chapter:
 {{#include examples/hello.j:5}}        line 5 onwards
 ```
 
+Lines count from 1. A range that names no lines of the file - a line past its
+end, `:0:`, an end before the start - stops the build, naming the chapter and
+line, rather than quoting less than the book asked for.
+
 A snippet pasted into a chapter is wrong the day the code changes and nobody
 notices; a file read at build time is either right or a failed build. Put the
 directive inside a fence to include code as code:
@@ -140,8 +181,10 @@ directive inside a fence to include code as code:
 ```
 ````
 
-The directive has to be alone on its line. Paths are relative to `book.src`, and
-one that climbs out of the book with `..` is refused. A backslash in front of a
+The directive has to be alone on its line; a line that starts like one and is
+not one (`{{#include}}`, `{{#include a.j:x}}`, text after the braces) stops the
+build. Paths are relative to `book.src`, and one that leads out of the book,
+with `..` or through a symbolic link, is refused. A backslash in front of a
 directive at the start of a line prints it instead of following it, which is how
 this page shows the syntax. Includes are resolved once: an included file's own
 directives are left alone.
@@ -407,9 +450,9 @@ fragments too, and exits non-zero with the whole list rather than the first
 finding:
 
 ```
+grimoire: renderer linkcheck: 2 dead link(s):
 site/index.html: missing.html -> no such file
 site/index.html: two.html#nowhere -> no such anchor
-grimoire-linkcheck: 2 dead link(s)
 ```
 
 **Code spans are cut out before anything is read.** A page that documents an
@@ -445,7 +488,8 @@ without comment, which is what keeps a build that is not `--clean` quiet.
 
 ## Writing one
 
-The request arrives on stdin as a single JSON object:
+The request is a single JSON object: the argument of a module's `reply`, or a
+program's stdin:
 
 ```json
 {"api": 1, "kind": "preprocessor", "features": ["files", "mathml"],
@@ -463,7 +507,8 @@ The request arrives on stdin as a single JSON object:
 and tell which it is being asked for. A renderer gets the same request once the
 site exists, with `book.out` holding the directory it was built into.
 
-A preprocessor replies with the chapters it changed:
+A preprocessor replies, as `reply`'s result or on stdout, with the chapters it
+changed:
 
 ```json
 {"api": 1, "chapters": [{"src": "index.md", "content": "# Introduction\n..."}]}
@@ -489,13 +534,14 @@ name.
 | `book.generated` | the directory that stands in for `book.src/_generated`, absolute, or `""` when no preprocessor ran |
 | a preprocessor's reply | may be sparse: a chapter it does not mention is unchanged. Naming one the book does not have is an error |
 | a renderer's reply | `written` and `warnings`, both optional; the files themselves are the renderer's to write |
-| exit code | `0`, or the build stops |
+| failure | a module throws: an `Error` of kind `"plugin"`, or a generic kind such as `"limit"`; a program exits non-zero. Either stops the build |
 
 Two rules the contract cannot enforce. A plugin has to be **deterministic** -
 the same request gives the same reply - because byte-identical output at any
-`--jobs` is a promise Grimoire makes and a plugin is now part of it. And it
-should write nothing but the reply to stdout; diagnostics belong on stderr,
-where a failing build will show them.
+`--jobs` is a promise Grimoire makes and a plugin is now part of it. And a
+program should write nothing but the reply to stdout; diagnostics belong on
+stderr, where a failing build will show them. A module writes nothing at all:
+its stdout is the build's.
 
 Adding or reordering chapters is not part of this version. Only the `chapters`
 in a preprocessor's reply are read back, so a plugin changes what a chapter says,
@@ -553,16 +599,17 @@ that is not the way; a deck holding only the kit is planned.
 ```jennifer
 import "./pluginkit.j" as kit;
 
-export func run(request as string) {
-    try {
-        def req as json.Value init kit.request($request, "preprocessor");
-        def replies as list of string;
-        # ... kit.chapterReply(src, content) for each chapter it changed
-        io.printf("%s", kit.preprocessorReply($replies));
-        return 0;
-    } catch (e) {
-        return kit.report("grimoire-NAME", $e.message);
-    }
+# What Grimoire calls in-process.
+export func reply(request as string) as string {
+    def req as json.Value init kit.request($request, "preprocessor");
+    def replies as list of string;
+    # ... kit.chapterReply(src, content) for each chapter it changed
+    return kit.preprocessorReply($replies);
+}
+
+# What the launcher exits with: print reply(request), or report and return 1.
+export func run(request as string) as int {
+    return kit.run("grimoire-NAME", reply, $request);
 }
 ```
 
@@ -570,12 +617,20 @@ The plugins that ship import it as `../src/pluginkit.j`, since `plugins/` and
 `src/` lie side by side in every install. Errors are `Error` values of kind
 `"plugin"`, or `"limit"` for a reached cap.
 
+Bounded concurrent work is in a second file, `src/pluginwork.j`, copied the same
+way when a plugin needs it. It is apart from the kit because the interpreter
+turns read-only parameter borrow off for a whole run once a module holding a
+`spawn` that calls a function value is loaded; loaded into Grimoire as a
+module, a plugin that imports it slows the build after it (see
+[Performance](performance.md#practical-notes)).
+
 | Function | |
 | - | - |
 | `api()`, `features()`, `filesSince()` | the contract version, the features this Grimoire offers, the version that added `files` |
 | `requireFeature(req, name)` | refuse a request without a feature, naming the Grimoire version that added it |
 | `request(text, kind)` | decode a request and refuse an empty one, another api or the other kind |
-| `report(name, message)` | print `name: message` on stderr and return 1, for `run`'s `catch` |
+| `run(name, reply, request)` | the launcher's entry point: print `reply(request)` and return 0, or report what it threw and return 1 |
+| `report(name, message)` | print `name: message` on stderr and return 1 |
 | `hasFeature(req, name)`, `requireFiles(req)` | whether a feature is offered; `plugin.files`, refusing a Grimoire before 0.5.0 |
 | `chapterReply(src, content)`, `preprocessorReply(chapters)`, `rendererReply(written, warnings)` | the replies |
 | `fail(message)`, `failAt(kind, chapter, line, message)`, `limit(message)` | throw; `failAt` starts the message `chapter:line: ` and fills `file` and `line` |
@@ -588,7 +643,7 @@ The plugins that ship import it as `../src/pluginkit.j`, since `plugins/` and
 | `generatedName()`, `generatedLink(chapter, plugin, file)` | `_generated`; a chapter-relative link to a generated file |
 | `contentName(parts, digits)` | a hex name from the sha256 of the parts |
 | `runProgram(argv, input)`, `firstLine(text)`, `missingProgram(program, why, install, setting)`, `onPath(command)` | run a program without throwing, as a `Ran` whose `message` is its first error line; the message for one that is not installed |
-| `work(jobs, worker, context, items)` | call `worker(context, item)` for every item, up to `jobs` at a time; results in item order, and the first failure in item order thrown again |
+| `pluginwork.work(jobs, worker, context, items)` | in `pluginwork.j`: call `worker(context, item)` for every item, up to `jobs` at a time; results in item order, and the first failure in item order thrown again |
 
 Fences follow CommonMark at the top level of a chapter: three or more backticks
 or tildes, up to three columns in, closed by at least as many of the same
@@ -607,10 +662,18 @@ would still read between the tags (`*`, `_`, `` ` ``, `[`, `]`, `\`) as numeric
 entities, `&#42;` and so on, so `a*b*c` is not emphasis.
 
 MathML is not raw HTML to Grimoire. An element is taken as MathML when it is
-well-formed XML, every element in it is in the MathML namespace, and no
-attribute can run or fetch anything (`on...`, `href`, `src`, `style`, or one in
-another namespace). Such an element goes through whatever `[html] rawHtml`
-says, inside list items too, and anything else is treated as before.
+well-formed XML with no comment, CDATA section or processing instruction, and
+every element and attribute in it is on an allow-list of presentation MathML:
+
+| | |
+| - | - |
+| elements | `math`, `semantics`, `annotation`, `merror`, `mfrac`, `mi`, `mmultiscripts`, `mn`, `mo`, `mover`, `mpadded`, `mphantom`, `mprescripts`, `mroot`, `mrow`, `ms`, `mspace`, `msqrt`, `mstyle`, `msub`, `msubsup`, `msup`, `mtable`, `mtd`, `mtext`, `mtr`, `mlabeledtr`, `munder`, `munderover`, `menclose`, `none`, all in the MathML namespace and unprefixed |
+| text alone | `mi`, `mn`, `mo`, `ms`, `mtext` and `annotation` hold no element: a browser reads what is inside the first five as HTML |
+| attributes | presentation and layout only (`mathvariant`, `mathcolor`, `display`, `stretchy`, `columnalign`, `encoding`, ...); no event handler, `href`, `src`, `style`, `srcdoc`, or any attribute in another namespace |
+| not accepted | `annotation-xml`, `maction`, `mglyph`, and anything not listed |
+
+Such an element goes through whatever `[html] rawHtml` says, inside list items
+too, and anything else is treated as raw HTML.
 
 | Edition | What MathML becomes |
 | - | - |
@@ -647,15 +710,20 @@ fields behind it:
 Anything that reads stdin and writes stdout will do, in any language, and a
 checkout plus a path in `grimoire.toml` is a complete way to ship one.
 
-A Jennifer plugin is a launcher and the module beside it. Write it that way from
-the start: `jennifer test` splices a `NAME_test.j` into the `NAME.j` it names, so
-a plugin written as one script cannot be tested at all. The launcher reads stdin
-and exits the status of `run(request)`; the module never calls `exit`, because an
-`exit` inside a module takes the test runner with it.
+A Jennifer plugin is a module and a launcher beside it, which serves both
+modes: a book loads the module with `module = "path/NAME.j"`, and any other
+host runs the launcher. Write it that way from the start: `jennifer test`
+splices a `NAME_test.j` into the `NAME.j` it names, so a plugin written as one
+script cannot be tested at all. The module exports `reply(request) as string`,
+which throws on failure, and `run(request) as int` for the launcher; it never
+calls `exit` or prints, because inside Grimoire, as inside the test runner, the
+process and its stdout are not its own. Its header names any capability it
+needs (`# pragma-jennifer-capability: exec`), so `jennifer-tiny` refuses it by
+name.
 
 ```
-bin/grimoire-NAME     the launcher: read stdin, import the module, exit its status
-src/NAME.j            the module, where the work is
+bin/grimoire-NAME     the launcher: read stdin, import the module, exit run(stdin)
+src/NAME.j            the module: reply(request), and run(request) for the launcher
 src/NAME_test.j       the white-box overlay
 deck.toml             the manifest, if you publish it with jvc
 ```

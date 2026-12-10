@@ -10,8 +10,9 @@
 #   scripts/check-plugins.sh
 #
 # A plugin is a launcher, the module beside it, and an overlay for that module.
-# The launcher is what Grimoire executes, the module is where the work is, and
-# the overlay is the only way to test it: `jennifer test` splices a `_test.j`
+# Grimoire loads the module and calls its `reply`; the launcher runs the same
+# module as a program, for any other host; and the overlay is the only way to
+# test it: `jennifer test` splices a `_test.j`
 # into the module it names, so a plugin written as one script cannot be tested
 # at all.
 
@@ -51,7 +52,10 @@ for launcher in plugins/grimoire-*; do
     check "$name: $name.j is a module" \
         "[ -f plugins/$name.j ] && ! head -1 plugins/$name.j | grep -q '^#!'" \
         "a module is imported, never executed: the shebang belongs on the launcher"
-    check "$name: the module has an entry point" \
+    check "$name: the module answers in-process" \
+        "grep -q '^export func reply(request as string) as string' plugins/$name.j" \
+        "reply(request) returns the reply and throws on failure; Grimoire loads the module and calls it"
+    check "$name: the module has an entry point for its launcher" \
         "grep -q '^export func run(' plugins/$name.j" \
         "run(request) returns a status; exit inside a module takes the test runner with it"
     check "$name: the module is tested" \

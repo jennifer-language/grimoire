@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
- * Preprocessors: programs that rewrite the book's Markdown before it is
- * rendered.
+ * Plugins: preprocessors, which rewrite the book's Markdown before it is
+ * rendered, and renderers, which make something else of the built book.
  *
- * A plugin is a separate executable, not a Jennifer module. `import` resolves at
- * parse time, so a released Grimoire cannot load code it was not built with;
- * running a program is the one extension point the language leaves open. The
- * cost is a process and a JSON round trip, and the gain is that a plugin can be
- * written in anything and installed without rebuilding anything.
+ * A plugin is a Jennifer module loaded in-process with the `plugin` library, or
+ * a program in any language run once per build. Both answer the same JSON
+ * request with the same JSON reply, so everything after the call is one code
+ * path. A module exports `reply(request) as string` and throws on failure; a
+ * program reads the request on stdin, writes the reply on stdout and exits 0.
  *
- * A plugin is found beside Grimoire, in its `plugins/` directory, or on `PATH`,
- * or at the path `command` names. The plugins that ship are the first case, and
+ * The plugins that ship are modules (`plugins/NAME.j`, beside the launcher
+ * `plugins/grimoire-NAME` that runs the same module as a program). A book opts
+ * a plugin of its own into module mode with `module = "path/NAME.j"`; without
+ * it a plugin is a program, found beside Grimoire, in its `plugins/` directory,
+ * or on `PATH`, or at the path `command` names. The shipped launchers are
  * deliberately not installed into `/usr/bin`: sharing a prefix with the command
  * itself would cost a keystroke on every `grimoire<TAB>`.
+ *
+ * A module runs on both interpreters as long as its header asks for nothing
+ * `jennifer-tiny` lacks; a program needs `exec`, which only the default
+ * `jennifer` has.
  *
  * Each configured plugin is run **once** over the whole book, in the order
  * `grimoire.toml` lists them, on the main task before any chapter is spawned.
@@ -63,6 +70,8 @@ use os;
 use path;
 use convert;
 use meta;
+use lists;
+use plugin;
 
 import "./config.j" as config;
 import "./pluginkit.j" as kit;
@@ -80,6 +89,32 @@ func fail(kind as string, name as string, message as string) {
         file: "",
         line: 0,
         col: 0
+    };
+}
+
+# The kinds every library shares. A plugin error of one of these keeps its kind,
+# so a cap reached or a time run out reads as one wherever it is caught.
+def const GENERIC as list of string init ["limit", "timeout", "closed", "cancelled"];
+
+# failWith raises what a plugin threw, naming the plugin: a generic kind passes
+# through, any other becomes the build's own. A place the error carries goes
+# into the message unless it starts with it already (`kit.failAt` puts the
+# chapter and line there itself).
+func failWith(kind as string, name as string, err as Error) {
+    def message as string init $err.message;
+    if ($err.file != "" and $err.line > 0 and not strings.startsWith($message, $err.file + ":")) {
+        $message = $err.file + ":" + convert.toString($err.line) + ": " + $message;
+    }
+    def errKind as string init "grimoire";
+    if (lists.contains(GENERIC, $err.kind)) {
+        $errKind = $err.kind;
+    }
+    throw Error{
+        kind: $errKind,
+        message: $kind + " " + $name + ": " + $message,
+        file: $err.file,
+        line: $err.line,
+        col: $err.col
     };
 }
 
@@ -200,6 +235,10 @@ def const OUTSIDE as string init "outside this book";
 def const ON_PATH as string init "found on PATH";
 def const NOWHERE as string init "not found";
 
+# How a plugin runs: loaded into this process, or started as a program.
+def const MODULE as string init "module";
+def const EXEC as string init "exec";
+
 /**
  * One configured plugin, and the program it would actually run.
  *
@@ -209,8 +248,11 @@ def const NOWHERE as string init "not found";
  * @field name {string} the table name in `grimoire.toml`
  * @field command {string} the command as configured
  * @field args {list of string} the arguments that come before the request
- * @field path {string} the program that will run, or "" when nothing was found
+ * @field path {string} the module or program that will run, absolute, or ""
+ *   when nothing was found
  * @field origin {string} where it came from, in words: one of the five above
+ * @field mode {string} "module" for a module loaded in-process, "exec" for a
+ *   program
  */
 export def struct Resolved {
     kind as string,
@@ -218,7 +260,8 @@ export def struct Resolved {
     command as string,
     args as list of string,
     path as string,
-    origin as string
+    origin as string,
+    mode as string
 };
 
 # Whether a path is inside the directory the build runs in, which is the tree a
@@ -232,10 +275,14 @@ func within(here as string, target as string) {
 /**
  * Work out what one configured plugin would run.
  *
- * A name with a separator in it is a path and is used as written: that is how a
- * book points at a plugin it keeps in its own repository. A bare name is looked
- * for beside Grimoire first and left to `PATH` otherwise; a table that sets no
- * `command` tries `grimoire-NAME`, then `cantrip-NAME` (`candidates`).
+ * A table with `module` names a Jennifer module, resolved against the directory
+ * the build runs in and loaded in-process. A command with a separator in it is
+ * a path and is used as written: that is how a book points at a plugin it keeps
+ * in its own repository. A bare name is looked for beside Grimoire first and
+ * left to `PATH` otherwise; a table that sets no `command` tries
+ * `grimoire-NAME`, then `cantrip-NAME` (`candidates`). A shipped
+ * `grimoire-NAME` with its module `NAME.j` beside it is that module, loaded
+ * in-process, unless the table passes `args`, which only a program takes.
  *
  * Looking beside Grimoire is what keeps the plugins that ship out of `/usr/bin`.
  * They would work there, but `grimoire` and `grimoire-include` share a prefix,
@@ -247,36 +294,34 @@ func within(here as string, target as string) {
  * @param spec {config.Plugin} the table as `grimoire.toml` wrote it
  * @return {Resolved} the program, and where it came from
  */
-export func resolved(c as config.Config, kind as string, spec as config.Plugin) {
+export func resolved(c as config.Config, kind as string, spec as config.Plugin) as Resolved {
     def out as Resolved init Resolved{
         kind: $kind,
         name: $spec.name,
         command: $spec.command,
         args: $spec.args,
         path: "",
-        origin: NOWHERE
+        origin: NOWHERE,
+        mode: EXEC
     };
+    if ($spec.module != "") {
+        $out.command = $spec.module;
+        $out.mode = MODULE;
+        return located($out, $spec.module);
+    }
     if (strings.contains($spec.command, "/")) {
-        def full as string init $spec.command;
-        if (not strings.startsWith($full, "/")) {
-            $full = path.join(os.cwd(), $full);
-        }
-        $out.path = path.clean($full);
-        if (not fs.isFile($out.path)) {
-            $out.path = "";
-            return $out;
-        }
-        $out.origin = OUTSIDE;
-        if (within(os.cwd(), $out.path)) {
-            $out.origin = IN_BOOK;
-        }
-        return $out;
+        return located($out, $spec.command);
     }
     for (def command in candidates($spec)) {
-        def shipped as string init path.join(path.dir($c.appDir), path.join(SHIPPED, $command));
+        def shipped as string init path.join(shippedDir($c), $command);
         if (fs.isFile($shipped)) {
             $out.path = $shipped;
             $out.origin = SHIPS;
+            def module as string init shippedModule($c, $command);
+            if ($module != "" and len($spec.args) == 0) {
+                $out.path = $module;
+                $out.mode = MODULE;
+            }
             return $out;
         }
         # `os.run` does this lookup itself and says nothing about it, which is the
@@ -290,6 +335,50 @@ export func resolved(c as config.Config, kind as string, spec as config.Plugin) 
         }
     }
     return $out;
+}
+
+# located resolves a path from the book's configuration against the directory
+# the build runs in, and says whether that is inside the book.
+func located(found as Resolved, target as string) as Resolved {
+    def out as Resolved init $found;
+    def full as string init $target;
+    if (not path.isAbs($full)) {
+        $full = path.join(os.cwd(), $full);
+    }
+    if (not fs.isFile($full)) {
+        return $out;
+    }
+    $out.path = path.clean($full);
+    $out.origin = OUTSIDE;
+    if (within(os.cwd(), $out.path)) {
+        $out.origin = IN_BOOK;
+    }
+    return $out;
+}
+
+# The directory the shipped plugins are in: `plugins/` beside the module tree,
+# absolute, because `plugin.load` reads a relative path as one from this file.
+func shippedDir(c as config.Config) as string {
+    def app as string init $c.appDir;
+    if (not path.isAbs($app)) {
+        $app = path.join(os.cwd(), $app);
+    }
+    return path.join(path.dir(path.clean($app)), SHIPPED);
+}
+
+# The module a shipped launcher runs, `NAME.j` for `grimoire-NAME`, or "" when
+# the launcher has none beside it (a `cantrip-NAME`, or a program of its own).
+func shippedModule(c as config.Config, command as string) as string {
+    if (not strings.startsWith($command, "grimoire-")) {
+        return "";
+    }
+    def module as string init path.join(
+        shippedDir($c),
+        $command[len("grimoire-")..len($command)] + ".j");
+    if (not fs.isFile($module)) {
+        return "";
+    }
+    return $module;
 }
 
 /**
@@ -338,8 +427,8 @@ func padded(text as string, width as int) {
  * The plan as aligned lines, one per plugin.
  *
  * Four columns: what kind it is, what it is called, what will run, and where
- * that came from. The path is the whole point - a table name says nothing about
- * which program answers to it.
+ * that came from, with `module` for one loaded in-process. The path is the
+ * whole point - a table name says nothing about which code answers to it.
  * @param plan {list of Resolved} what `plan` worked out
  * @return {list of string} one line per plugin, aligned
  */
@@ -360,8 +449,12 @@ export func listing(plan as list of Resolved) {
         if ($target == "") {
             $target = $r.command;
         }
+        def origin as string init $r.origin;
+        if ($r.mode == MODULE) {
+            $origin = $origin + ", module";
+        }
         def line as string init padded($r.kind, $kinds) + "  " + padded($r.name, $names) +
-            "  ->  " + $target + "  (" + $r.origin + ")";
+            "  ->  " + $target + "  (" + $origin + ")";
         if (len($r.args) > 0) {
             $line = $line + "\n" + padded("", $kinds + $names + 2) + "      args: " +
                 strings.join($r.args, " ");
@@ -404,32 +497,179 @@ export func concerns(c as config.Config) {
     return $out;
 }
 
-# runOne feeds the request to one plugin and reads its reply. `os.run` raises a
-# plain runtime error when the program is not on `PATH`, which says "executable
-# file not found" and nothing about Grimoire - so it is caught and named here.
-func runOne(c as config.Config, kind as string, spec as config.Plugin, body as string) {
+# runOne hands the request to one plugin and returns its reply: a module's
+# `reply`, or a program's stdout.
+func runOne(c as config.Config, kind as string, spec as config.Plugin, body as string) as string {
     def found as Resolved init resolved($c, $kind, $spec);
-    # The configured command when nothing was found, so `os.run` produces its own
-    # "executable file not found" and this reports the name the book wrote.
-    def program as string init $found.path;
-    if ($program == "") {
-        $program = $spec.command;
-    }
     # Under `--verbose`, what is about to run, by its real path. A plugin is the
-    # one thing a build executes that the build did not write, and until this
-    # line a preprocessor ran without the build saying anything at all.
+    # one thing a build executes that the build did not write.
     if ($c.verbose) {
-        io.printf("  plugin  %s %s  ->  %s\n", $kind, $spec.name, $program);
+        def shown as string init $found.path;
+        if ($shown == "") {
+            $shown = $found.command;
+        }
+        io.printf("  plugin  %s %s  ->  %s  (%s)\n", $kind, $spec.name, $shown, $found.mode);
     }
-    def argv as list of string init [$program];
+    if ($found.path == "") {
+        def place as string init "beside Grimoire or on PATH";
+        if ($found.mode == MODULE or strings.contains($found.command, "/")) {
+            $place = "relative to " + os.cwd();
+        }
+        fail($kind, $spec.name, "nothing named " + $found.command + " was found " + $place);
+    }
+    if ($found.mode == MODULE) {
+        return callModule($kind, $spec.name, $found.path, $body);
+    }
+    return runProgram($kind, $spec, $found.path, $body);
+}
+
+/**
+ * The capabilities a module's header asks for that an interpreter lacks.
+ *
+ * Read from the `# pragma-jennifer-capability:` lines of the header, the
+ * comment lines before the first line of code, which is where the interpreter
+ * reads them. Checked before loading so the refusal can name the plugin and
+ * say what to run instead.
+ * @param file {string} the module
+ * @param available {list of string} what the interpreter has, `meta.CAPABILITIES`
+ * @return {list of string} what the header asks for that is not available
+ */
+export func missingCapabilities(file as string, available as list of string) as list of string {
+    def out as list of string;
+    for (def raw in strings.split(fs.readString($file), "\n")) {
+        def line as string init strings.trim($raw);
+        if ($line != "" and not strings.startsWith($line, "#")) {
+            break;
+        }
+        def key as string init "# pragma-jennifer-capability:";
+        if (not strings.startsWith($line, $key)) {
+            continue;
+        }
+        for (def word in strings.split($line[len($key)..len($line)], ",")) {
+            def name as string init strings.trim($word);
+            if ($name != "" and not lists.contains($available, $name) and
+                not lists.contains($out, $name)) {
+                $out[] = $name;
+            }
+        }
+    }
+    return $out;
+}
+
+# callModule loads a module plugin, once per run, and calls its `reply`. What
+# the call throws is the plugin's failure: it is reported with the plugin's
+# name, its kind kept when it is a generic one, its place kept in the message.
+func callModule(kind as string, name as string, file as string, body as string) as string {
+    def missing as list of string init missingCapabilities($file, meta.CAPABILITIES);
+    if (len($missing) > 0) {
+        fail(
+            $kind,
+            $name,
+            $file + " needs the `" + strings.join($missing, "`, `") +
+                "` capability, which this interpreter does not have;" +
+                " build with the default `jennifer`");
+    }
+    def m as plugin.Module;
+    try {
+        $m = plugin.load($file);
+    } catch (e) {
+        if (lists.contains(GENERIC, $e.kind)) {
+            throw $e;
+        }
+        fail($kind, $name, "cannot load " + $file + ": " + $e.message);
+    }
+    if (not plugin.has($m, "reply")) {
+        fail($kind, $name, $file + " exports no `reply` function");
+    }
+    def answer as func(string) as string init plugin.function($m, "reply");
+    try {
+        return $answer($body);
+    } catch (e) {
+        def err as Error init Error{
+            kind: "grimoire",
+            message: "threw a value that is not an Error",
+            file: "",
+            line: 0,
+            col: 0
+        };
+        try {
+            def thrown as Error init $e;
+            $err = $thrown;
+        } catch (other) {
+            try {
+                $err.kind = $e.kind;
+                $err.message = $e.message;
+            } catch (shapeless) {
+                $err.kind = "grimoire";
+            }
+        }
+        failWith($kind, $name, $err);
+    }
+    return "";
+}
+
+# The shell line that feeds a program its request: the file named first goes
+# to stdin of the program and arguments that follow. `exec` replaces the shell,
+# so the program is the process the timeout stops and its status is the one
+# read back. `os.run` takes stdin but no time limit, `os.spawnWith` a time limit
+# but no stdin, so the request reaches the program through a file.
+def const FEED as string init 'f=$1; shift; exec "$@" < "$f"';
+
+# runProgram starts a plugin program, feeds it the request, and waits for it at
+# most `spec.timeout` seconds, stopping it and its children past that.
+func runProgram(
+    kind as string,
+    spec as config.Plugin,
+    program as string,
+    body as string) as string {
+    if (not meta.hasCapability("exec")) {
+        fail(
+            $kind,
+            $spec.name,
+            "this interpreter cannot run programs; a program plugin needs the default `jennifer`" +
+                " (a module plugin runs on both)");
+    }
+    def scratch as string init fs.makeTempDir(os.tempDir(), "grimoire-request-");
+    defer fs.removeAll($scratch);
+    def input as string init path.join($scratch, "request.json");
+    fs.writeString($input, $body);
+    def argv as list of string init ["sh", "-c", FEED, "sh", $input, $program];
     for (def arg in $spec.args) {
         $argv[] = $arg;
     }
+    def p as os.Process;
+    try {
+        $p = os.spawnWith($argv, os.SpawnOptions{group: true});
+    } catch (e) {
+        if (lists.contains(GENERIC, $e.kind)) {
+            throw $e;
+        }
+        fail($kind, $spec.name, "could not run " + $program + " (" + $e.message + ")");
+    }
     def result as os.Result;
     try {
-        $result = os.run($argv, $body);
+        if ($spec.timeout == 0) {
+            $result = os.wait($p);
+        } else {
+            $result = os.waitTimeout($p, $spec.timeout * 1000);
+        }
     } catch (e) {
-        fail($kind, $spec.name, "could not run " + $spec.command + " (" + $e.message + ")");
+        if ($e.kind == "timeout") {
+            os.signal($p, "kill");
+            os.wait($p);
+            throw Error{
+                kind: "timeout",
+                message: $kind + " " + $spec.name + ": " + $program + " did not finish within " +
+                    convert.toString($spec.timeout) + " s (set `timeout` in its table)",
+                file: "",
+                line: 0,
+                col: 0
+            };
+        }
+        if (lists.contains(GENERIC, $e.kind)) {
+            throw $e;
+        }
+        fail($kind, $spec.name, "could not run " + $program + " (" + $e.message + ")");
     }
     if ($result.exitCode != 0) {
         fail(
@@ -510,9 +750,10 @@ func filesFor(root as string, spec as config.Plugin) {
  *   outline order - the ones whose sources exist
  * @return {string} the directory chapters are to be read from: a scratch tree
  *   when a plugin ran, `srcDir` when none is configured
- * @throws {Error} kind "grimoire" when a plugin is missing, exits non-zero, or
- *   answers with something this version cannot read, and when the source has a
- *   `_generated` entry of its own
+ * @throws {Error} kind "grimoire" when a plugin is missing, fails, or answers
+ *   with something this version cannot read, and when the source has a
+ *   `_generated` entry of its own; a generic kind ("limit", "timeout", ...) a
+ *   plugin raised keeps its kind
  */
 export func preprocess(
     c as config.Config,
@@ -520,12 +761,6 @@ export func preprocess(
     pages as list of summary.Entry) {
     if (len($c.preprocessors) == 0) {
         return $c.srcDir;
-    }
-    if (not meta.hasCapability("exec")) {
-        fail(
-            "preprocessor",
-            $c.preprocessors[0].name,
-            "this interpreter cannot run programs; preprocessors need the default `jennifer`");
     }
     refuseGenerated($c);
     def sources as map of string to string;
@@ -595,8 +830,8 @@ export def struct Rendered {
  * @param entries {list of summary.Entry} the whole outline, parts included
  * @param pages {list of summary.Entry} the chapters the build resolved
  * @return {list of Rendered} one result per renderer, in configuration order
- * @throws {Error} kind "grimoire" when a renderer is missing, exits non-zero, or
- *   answers with something this version cannot read
+ * @throws {Error} kind "grimoire" when a renderer is missing, fails, or answers
+ *   with something this version cannot read; a generic kind keeps its kind
  */
 export func render(
     c as config.Config,
@@ -605,12 +840,6 @@ export func render(
     def out as list of Rendered;
     if (len($c.renderers) == 0) {
         return $out;
-    }
-    if (not meta.hasCapability("exec")) {
-        fail(
-            "renderer",
-            $c.renderers[0].name,
-            "this interpreter cannot run programs; renderers need the default `jennifer`");
     }
     # The chapters go over as the preprocessors left them, which is the book the
     # site was built from. A renderer making a second edition wants that text,

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Reference chapters written from Jennifer docblocks.
@@ -29,7 +29,6 @@
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only
  */
-use io;
 use fs;
 use path;
 use json;
@@ -279,31 +278,37 @@ export func expand(content as string, level as int, private as bool) {
 }
 
 /**
- * Run the plugin over one request: expand every chapter that carries a
- * directive, and reply with those.
+ * Answer one request with the reply Grimoire reads. Grimoire calls this
+ * in-process; the launcher prints it through `run`.
+ * @param request {string} the JSON request
+ * @return {string} the JSON reply
+ * @throws {Error} kind "plugin" for a request or a book it cannot answer
+ */
+export func reply(request as string) as string {
+    def req as json.Value init kit.request($request, "preprocessor");
+    def level as int init 2;
+    if (kit.hasSetting($req, "depth")) {
+        $level = clamped(kit.settingInt($req, "depth", 2));
+    }
+    def private as bool init kit.settingBool($req, "private", false);
+    def replies as list of string;
+    for (def i in 0..json.length($req, "/chapters")) {
+        def at as string init "/chapters/" + convert.toString($i);
+        def content as string init json.asString($req, $at + "/content");
+        def expanded as string init expand($content, $level, $private);
+        if ($expanded != $content) {
+            $replies[] = kit.chapterReply(json.asString($req, $at + "/src"), $expanded);
+        }
+    }
+    return kit.preprocessorReply($replies);
+}
+
+/**
+ * The launcher's entry point: print `reply(request)` and return 0, or report
+ * what it threw on stderr and return 1.
  * @param request {string} the JSON request from stdin
  * @return {int} the exit status
  */
-export func run(request as string) {
-    try {
-        def req as json.Value init kit.request($request, "preprocessor");
-        def level as int init 2;
-        if (kit.hasSetting($req, "depth")) {
-            $level = clamped(kit.settingInt($req, "depth", 2));
-        }
-        def private as bool init kit.settingBool($req, "private", false);
-        def replies as list of string;
-        for (def i in 0..json.length($req, "/chapters")) {
-            def at as string init "/chapters/" + convert.toString($i);
-            def content as string init json.asString($req, $at + "/content");
-            def expanded as string init expand($content, $level, $private);
-            if ($expanded != $content) {
-                $replies[] = kit.chapterReply(json.asString($req, $at + "/src"), $expanded);
-            }
-        }
-        io.printf("%s", kit.preprocessorReply($replies));
-        return 0;
-    } catch (e) {
-        return kit.report("grimoire-apiref", $e.message);
-    }
+export func run(request as string) as int {
+    return kit.run("grimoire-apiref", reply, $request);
 }

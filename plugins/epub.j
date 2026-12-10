@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * An EPUB of the book, built from the same outline as the site.
@@ -35,7 +35,6 @@
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only
  */
-use io;
 use fs;
 use path;
 use json;
@@ -902,24 +901,30 @@ export func epubFor(req as json.Value) {
 }
 
 /**
- * Run the plugin over one request: build the book and write it where the
- * settings say.
+ * Answer one request with the reply Grimoire reads. Grimoire calls this
+ * in-process; the launcher prints it through `run`.
+ * @param request {string} the JSON request
+ * @return {string} the JSON reply
+ * @throws {Error} kind "plugin" for a request or a book it cannot answer
+ */
+export func reply(request as string) as string {
+    def req as json.Value init kit.request($request, "renderer");
+    def output as string init kit.settingText($req, "output", "book.epub");
+    def epubPath as string init path.join(json.asString($req, "/book/out"), $output);
+    def epubDir as string init path.dir($epubPath);
+    if ($epubDir != "" and $epubDir != ".") {
+        fs.mkdirAll($epubDir);
+    }
+    fs.writeBytes($epubPath, epubFor($req));
+    return kit.rendererReply([$output], []);
+}
+
+/**
+ * The launcher's entry point: print `reply(request)` and return 0, or report
+ * what it threw on stderr and return 1.
  * @param request {string} the JSON request from stdin
  * @return {int} the exit status
  */
-export func run(request as string) {
-    try {
-        def req as json.Value init kit.request($request, "renderer");
-        def output as string init kit.settingText($req, "output", "book.epub");
-        def epubPath as string init path.join(json.asString($req, "/book/out"), $output);
-        def epubDir as string init path.dir($epubPath);
-        if ($epubDir != "" and $epubDir != ".") {
-            fs.mkdirAll($epubDir);
-        }
-        fs.writeBytes($epubPath, epubFor($req));
-        io.printf("%s", kit.rendererReply([$output], []));
-        return 0;
-    } catch (e) {
-        return kit.report("grimoire-epub", $e.message);
-    }
+export func run(request as string) as int {
+    return kit.run("grimoire-epub", reply, $request);
 }

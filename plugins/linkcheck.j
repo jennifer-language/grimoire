@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 # pragma-jennifer-capability: net
 
 /**
@@ -10,7 +10,7 @@
  * reports a cross-reference inside one that goes nowhere - the page is written,
  * it looks right, and the link is dead until a reader finds it. This walks the
  * built site, resolves every relative `href` and `src`, checks the fragments
- * too, and exits non-zero with the whole list.
+ * too, and fails with the whole list in one error.
  *
  * Every finding is reported, not only the first. A build that stops at one dead
  * link is a build run once per dead link.
@@ -26,7 +26,6 @@
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only
  */
-use io;
 use fs;
 use path;
 use json;
@@ -219,28 +218,30 @@ export func check(site as string, external as bool) {
 }
 
 /**
- * Run the plugin over one request: read it, check the site it names, report.
- *
- * Findings go to stderr and the status is non-zero, which fails the build. A
- * clean site says nothing but its reply.
+ * Check the built site and answer with the reply Grimoire reads; dead
+ * links are one error listing them all. Grimoire calls this
+ * in-process; the launcher prints it through `run`.
+ * @param request {string} the JSON request
+ * @return {string} the JSON reply
+ * @throws {Error} kind "plugin" for a request or a book it cannot answer
+ */
+export func reply(request as string) as string {
+    def req as json.Value init kit.request($request, "renderer");
+    def external as bool init kit.settingBool($req, "external", false);
+    def findings as list of string init check(json.asString($req, "/book/out"), $external);
+    if (len($findings) > 0) {
+        kit.fail(convert.toString(len($findings)) + " dead link(s):\n" +
+            strings.join($findings, "\n"));
+    }
+    return kit.rendererReply([], []);
+}
+
+/**
+ * The launcher's entry point: print `reply(request)` and return 0, or report
+ * what it threw on stderr and return 1.
  * @param request {string} the JSON request from stdin
  * @return {int} the exit status
  */
-export func run(request as string) {
-    try {
-        def req as json.Value init kit.request($request, "renderer");
-        def external as bool init kit.settingBool($req, "external", false);
-        def findings as list of string init check(json.asString($req, "/book/out"), $external);
-        if (len($findings) == 0) {
-            io.printf("%s", kit.rendererReply([], []));
-            return 0;
-        }
-        for (def finding in $findings) {
-            io.eprintf("%s\n", $finding);
-        }
-        io.eprintf("grimoire-linkcheck: %d dead link(s)\n", len($findings));
-        return 1;
-    } catch (e) {
-        return kit.report("grimoire-linkcheck", $e.message);
-    }
+export func run(request as string) as int {
+    return kit.run("grimoire-linkcheck", reply, $request);
 }

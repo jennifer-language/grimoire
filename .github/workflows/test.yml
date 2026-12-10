@@ -267,10 +267,10 @@ jobs:
           test -s out-j1/assets/grimoire.js
           test -s out-j1/assets/search-index.js
 
-      # What a build executes that it did not write. The manual configures the
-      # sitemap renderer, so this reports one program, by its real path, and says
-      # it ships with Grimoire - which is the answer a reader of somebody else's
-      # book needs before they build it.
+      # What a build runs that it did not write. The manual configures the
+      # sitemap renderer, so this reports one plugin, by its real path, and says
+      # it ships with Grimoire and loads in-process - which is the answer a
+      # reader of somebody else's book needs before they build it.
       - name: Check that the build says what it runs
         run: |
           set -eu
@@ -279,8 +279,8 @@ jobs:
             run bin/grimoire plugins)
           echo "$out"
           echo "$out" | grep -q "renderer  sitemap"
-          echo "$out" | grep -q "plugins/grimoire-sitemap"
-          echo "$out" | grep -q "(ships with Grimoire)"
+          echo "$out" | grep -q "plugins/sitemap.j"
+          echo "$out" | grep -q "(ships with Grimoire, module)"
 
       # Each shipped plugin's own book, built by the Grimoire in this checkout.
       # They are small on purpose - one screen each - and they are the only

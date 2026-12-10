@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * Meta-refresh stubs for pages that moved.
@@ -24,7 +24,6 @@
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only
  */
-use io;
 use fs;
 use path;
 use json;
@@ -234,7 +233,7 @@ export func write(req as json.Value) {
 
 # The reply, as the contract spells it: two optional lists of strings, each
 # handed over here as lines.
-func reply(written as string, warnings as string) {
+func replyOf(written as string, warnings as string) {
     def w as list of string;
     if ($written != "") {
         $w = strings.split($written, "\n");
@@ -247,17 +246,24 @@ func reply(written as string, warnings as string) {
 }
 
 /**
- * Run the plugin over one request.
+ * Answer one request with the reply Grimoire reads. Grimoire calls this
+ * in-process; the launcher prints it through `run`.
+ * @param request {string} the JSON request
+ * @return {string} the JSON reply
+ * @throws {Error} kind "plugin" for a request or a book it cannot answer
+ */
+export func reply(request as string) as string {
+    def req as json.Value init kit.request($request, "renderer");
+    def result as list of string init write($req);
+    return replyOf($result[0], $result[1]);
+}
+
+/**
+ * The launcher's entry point: print `reply(request)` and return 0, or report
+ * what it threw on stderr and return 1.
  * @param request {string} the JSON request from stdin
  * @return {int} the exit status
  */
-export func run(request as string) {
-    try {
-        def req as json.Value init kit.request($request, "renderer");
-        def result as list of string init write($req);
-        io.printf("%s", reply($result[0], $result[1]));
-        return 0;
-    } catch (e) {
-        return kit.report("grimoire-redirects", $e.message);
-    }
+export func run(request as string) as int {
+    return kit.run("grimoire-redirects", reply, $request);
 }

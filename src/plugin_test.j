@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `plugin.j`, run by `jennifer test src/plugin_test.j`.
@@ -21,6 +21,7 @@
 use testing;
 use strings;
 use maps;
+use time;
 
 # A book on disk: two chapters, one of them nested.
 func book() {
@@ -55,7 +56,14 @@ func sourcesOf() {
 
 func specFor(command as string) {
     def none as list of string;
-    return config.Plugin{name: "probe", command: $command, args: $none, settings: '{"depth":2}'};
+    return config.Plugin{
+        name: "probe",
+        command: $command,
+        args: $none,
+        module: "",
+        timeout: 600,
+        settings: '{"depth":2}'
+    };
 }
 
 # A shell script that answers with `reply`, whatever it is asked. Written to a
@@ -601,6 +609,8 @@ func testADefaultCommandAlsoFindsACantripPlugin() {
         name: "probe",
         command: "grimoire-probe",
         args: $none,
+        module: "",
+        timeout: 600,
         settings: '{}'
     };
     testing.assertEqual(candidates($spec), ["grimoire-probe", "cantrip-probe"]);
@@ -807,4 +817,234 @@ command = "grimoire-not-installed"
     testing.assertContains(
         $said[1],
         "renderer gone: nothing named grimoire-not-installed was found");
+}
+
+# --- module plugins --------------------------------------------------
+
+# A module plugin written to a temp directory: a header, then `body`.
+func moduleWith(header as string, body as string) {
+    def dir as string init fs.makeTempDir(os.tempDir(), "grimoire-mod-");
+    def file as string init path.join($dir, "probe.j");
+    fs.writeString($file, "# pragma-jennifer-version: >=0.29.0\n" + $header + $body);
+    return $file;
+}
+
+func moduleSpec(file as string) {
+    def none as list of string;
+    return config.Plugin{
+        name: "probe",
+        command: "grimoire-probe",
+        args: $none,
+        module: $file,
+        timeout: 600,
+        settings: '{}'
+    };
+}
+
+def const REWRITING as string init 'export func reply(request as string) as string {
+    return ' + "'" + '{"api":1,"chapters":[{"src":"index.md","content":"# From a module\n"}]}' +
+    "'" + ';
+}
+';
+
+# The same reply, through the same merge, whichever way the plugin runs.
+func testAModulePluginRewritesTheBook() {
+    def root as string init book();
+    def file as string init moduleWith("", REWRITING);
+    def c as config.Config init config.apply(
+        config.defaults(),
+        '[preprocessor.probe]
+module = "' + $file + '"
+');
+    $c.srcDir = $root;
+    def pages as list of summary.Entry init pagesOf();
+    def dir as string init preprocess($c, $pages, $pages);
+    testing.assertEqual(fs.readString(path.join($dir, "index.md")), "# From a module\n");
+    testing.assertEqual(fs.readString(path.join($dir, "deep/two.md")), "# Two\n");
+    discard($c, $dir);
+    fs.removeAll($root);
+    fs.removeAll(path.dir($file));
+}
+
+# `module` is resolved like `command`, against the directory the build runs in,
+# and `grimoire plugins` says the plugin is a module.
+func testTheModuleKeyIsResolvedAndListed() {
+    def c as config.Config init config.apply(
+        config.defaults(),
+        '[preprocessor.own]
+module = "plugins/emoji.j"
+
+[renderer.gone]
+module = "tools/nowhere.j"
+');
+    def found as list of Resolved init plan($c);
+    testing.assertEqual($found[0].mode, "module");
+    testing.assertEqual($found[0].path, path.join(os.cwd(), "plugins/emoji.j"));
+    testing.assertEqual($found[0].origin, "in this book");
+    testing.assertEqual($found[1].path, "");
+    testing.assertEqual($found[1].origin, "not found");
+    def lines as list of string init listing($found);
+    testing.assertContains($lines[0], "plugins/emoji.j  (in this book, module)");
+    testing.assertContains($lines[1], "tools/nowhere.j  (not found, module)");
+}
+
+# A shipped plugin is its module, loaded in-process; one given `args` is the
+# program, since only a program takes arguments.
+func testAShippedPluginIsItsModule() {
+    def c as config.Config init config.defaults();
+    $c.appDir = path.join(os.cwd(), "src");
+    def spec as config.Plugin init specFor("grimoire-include");
+    def r as Resolved init resolved($c, "preprocessor", $spec);
+    testing.assertEqual($r.mode, "module");
+    testing.assertEqual($r.path, path.join(os.cwd(), "plugins/include.j"));
+    testing.assertEqual($r.origin, "ships with Grimoire");
+    $spec.args = ["--verbose"];
+    def exec as Resolved init resolved($c, "preprocessor", $spec);
+    testing.assertEqual($exec.mode, "exec");
+    testing.assertEqual($exec.path, path.join(os.cwd(), "plugins/grimoire-include"));
+}
+
+# The request a shipped plugin is asked, run both ways: through its launcher as
+# a program, and in-process as a module. The reply is the same bytes.
+func testBothModesOfAShippedPluginReplyAlike() {
+    def root as string init book();
+    def sources as map of string to string;
+    $sources["index.md"] = "Launch :rocket: and check :white_check_mark:\n\n```\n:rocket:\n```\n";
+    $sources["deep/two.md"] = "Nothing here.\n";
+    def c as config.Config init config.defaults();
+    $c.srcDir = $root;
+    def spec as config.Plugin init specFor("./plugins/grimoire-emoji");
+    $spec.name = "emoji";
+    $spec.settings = '{"extra":{"grimoire":"*"}}';
+    def body as string init request(
+        $c,
+        $spec,
+        "preprocessor",
+        pagesOf(),
+        pagesOf(),
+        $sources,
+        "",
+        "");
+    def program as string init runOne($c, "preprocessor", $spec, $body);
+    $spec.command = "grimoire-emoji";
+    $spec.module = "plugins/emoji.j";
+    def module as string init runOne($c, "preprocessor", $spec, $body);
+    testing.assertContains($module, "\U0001F680");
+    testing.assertEqual($program, $module);
+    fs.removeAll($root);
+}
+
+# A failure keeps what it says, and where: a place in the book from
+# `kit.failAt`, the module's own file and line for a fault in its code, and a
+# generic kind as the kind.
+func testAModulePluginsErrorsNameThePluginAndKeepTheirPlace() {
+    def placed as string init moduleWith(
+        "",
+        'export func reply(request as string) as string {
+    throw Error{kind: "plugin", message: "index.md:3: no such include", file: "index.md",
+        line: 3, col: 0};
+}
+');
+    def faulty as string init moduleWith(
+        "",
+        'export func reply(request as string) as string {
+    def s as string init "ab";
+    return $s[3..4];
+}
+');
+    def capped as string init moduleWith(
+        "",
+        'export func reply(request as string) as string {
+    throw Error{kind: "limit", message: "too many", file: "", line: 0, col: 0};
+}
+');
+    def silent as string init moduleWith(
+        "",
+        'export func other() as int {' + "\n    return 1;\n" + '}' + "\n");
+    def broken as string init moduleWith("", "export func reply(\n");
+    testing.assertEqual(
+        failureOf($placed).message,
+        "preprocessor probe: index.md:3: no such include");
+    testing.assertEqual(failureOf($placed).kind, "grimoire");
+    testing.assertContains(failureOf($faulty).message, "preprocessor probe: " + $faulty + ":4: ");
+    testing.assertContains(failureOf($faulty).message, "out of bounds");
+    testing.assertEqual(failureOf($capped).kind, "limit");
+    testing.assertTrue(strings.startsWith(failureOf($capped).message, "preprocessor probe: "));
+    testing.assertTrue(strings.endsWith(failureOf($capped).message, ": too many"));
+    testing.assertContains(failureOf($silent).message, "exports no `reply` function");
+    testing.assertContains(failureOf($broken).message, "cannot load " + $broken);
+    for (def f in [$placed, $faulty, $capped, $silent, $broken]) {
+        fs.removeAll(path.dir($f));
+    }
+}
+
+def struct Failure {
+    kind as string,
+    message as string
+};
+
+func failureOf(file as string) {
+    try {
+        runOne(config.defaults(), "preprocessor", moduleSpec($file), '{"api":1}');
+    } catch (e) {
+        return Failure{kind: $e.kind, message: $e.message};
+    }
+    return Failure{kind: "", message: ""};
+}
+
+# What `jennifer-tiny` lacks is read from the module's header before it loads,
+# and the refusal names the plugin. A capability no interpreter has stands in
+# for `exec` on `jennifer-tiny`.
+func testAModuleNeedingACapabilityIsRefusedByName() {
+    testing.assertEqual(
+        missingCapabilities(path.join(os.cwd(), "plugins/lastmod.j"), ["net"]),
+        ["exec"]);
+    testing.assertEqual(
+        missingCapabilities(path.join(os.cwd(), "plugins/linkcheck.j"), ["exec"]),
+        ["net"]);
+    testing.assertEqual(missingCapabilities(path.join(os.cwd(), "plugins/emoji.j"), []), []);
+    def needy as string init moduleWith("# pragma-jennifer-capability: teleport\n", REWRITING);
+    def f as Failure init failureOf($needy);
+    testing.assertEqual($f.kind, "grimoire");
+    testing.assertContains($f.message, "preprocessor probe: " + $needy);
+    testing.assertContains($f.message, "needs the `teleport` capability");
+    testing.assertContains($f.message, "default `jennifer`");
+    fs.removeAll(path.dir($needy));
+}
+
+# --- program plugins: the run itself ---------------------------------
+
+# A program that does not answer in time is stopped, and the build says which
+# one and for how long it waited, as kind "timeout".
+func testAProgramPastItsTimeoutIsStopped() {
+    def dir as string init fs.makeTempDir(os.tempDir(), "grimoire-plug-");
+    def file as string init path.join($dir, "slow.sh");
+    fs.writeString($file, "#!/bin/sh\ncat > /dev/null\nsleep 30\n");
+    os.run(["chmod", "+x", $file]);
+    def spec as config.Plugin init specFor($file);
+    $spec.timeout = 1;
+    def started as time.Time init time.now();
+    def kind as string init "";
+    try {
+        runOne(config.defaults(), "renderer", $spec, '{"api":1}');
+    } catch (e) {
+        $kind = $e.kind;
+        testing.assertContains($e.message, "renderer probe: ");
+        testing.assertContains($e.message, "did not finish within 1 s");
+    }
+    testing.assertEqual($kind, "timeout");
+    testing.assertTrue(time.milliseconds(time.sub(time.now(), $started)) < 10000);
+    fs.removeAll($dir);
+}
+
+# A program reads its request on stdin and its arguments come first, as before.
+func testAProgramGetsItsArgumentsAndTheRequest() {
+    def dir as string init fs.makeTempDir(os.tempDir(), "grimoire-plug-");
+    def file as string init path.join($dir, "echo.sh");
+    fs.writeString($file, "#!/bin/sh\nprintf '%s|' \"$@\"\ncat\n");
+    os.run(["chmod", "+x", $file]);
+    def spec as config.Plugin init specFor($file);
+    $spec.args = ["-a", "b c"];
+    testing.assertEqual(runOne(config.defaults(), "renderer", $spec, "REQ"), "-a|b c|REQ");
+    fs.removeAll($dir);
 }

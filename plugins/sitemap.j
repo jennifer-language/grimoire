@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * `sitemap.xml` for Grimoire: a renderer that lists every page of a built book.
@@ -28,7 +28,6 @@
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only
  */
-use io;
 use fs;
 use path;
 use json;
@@ -125,21 +124,27 @@ export func write(req as json.Value, base as string) {
 }
 
 /**
- * Run the plugin over one request.
+ * Answer one request with the reply Grimoire reads. Grimoire calls this
+ * in-process; the launcher prints it through `run`.
+ * @param request {string} the JSON request
+ * @return {string} the JSON reply
+ * @throws {Error} kind "plugin" for a request or a book it cannot answer
+ */
+export func reply(request as string) as string {
+    def req as json.Value init kit.request($request, "renderer");
+    def base as string init kit.settingText($req, "baseUrl", "");
+    if ($base == "") {
+        return kit.rendererReply([], ["no baseUrl configured, nothing written"]);
+    }
+    return kit.rendererReply(write($req, $base), []);
+}
+
+/**
+ * The launcher's entry point: print `reply(request)` and return 0, or report
+ * what it threw on stderr and return 1.
  * @param request {string} the JSON request from stdin
  * @return {int} the exit status
  */
-export func run(request as string) {
-    try {
-        def req as json.Value init kit.request($request, "renderer");
-        def base as string init kit.settingText($req, "baseUrl", "");
-        if ($base == "") {
-            io.printf("%s", kit.rendererReply([], ["no baseUrl configured, nothing written"]));
-            return 0;
-        }
-        io.printf("%s", kit.rendererReply(write($req, $base), []));
-        return 0;
-    } catch (e) {
-        return kit.report("grimoire-sitemap", $e.message);
-    }
+export func run(request as string) as int {
+    return kit.run("grimoire-sitemap", reply, $request);
 }
