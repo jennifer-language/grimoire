@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for `content.j`, run by `jennifer test src/content_test.j`.
@@ -968,4 +968,38 @@ func testMathMlInAListItemIsDrawn() {
         true);
     testing.assertContains($r.html, "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=");
     testing.assertContains($r.html, "&lt;div&gt;x&lt;/div&gt;");
+}
+
+# --- heading ids -------------------------------------------------------
+
+func idsOf(md as string) {
+    def out as list of string;
+    for (def h in render($md, false, true).headings) {
+        $out[] = $h.id;
+    }
+    return $out;
+}
+
+# Every id on a page is distinct: a generated `b-1` is an id too, and a later
+# heading whose own slug is `b-1` steps past it.
+func testGeneratedIdsNeverCollide() {
+    testing.assertEqual(idsOf("# b\n\n# b\n\n# b-1\n"), ["b", "b-1", "b-1-1"]);
+    testing.assertEqual(idsOf("# b\n\n# b\n\n# b\n"), ["b", "b-1", "b-2"]);
+}
+
+# A heading's own `{#name}` is kept wherever it stands; a generated id steps
+# out of its way, before it and after it.
+func testANamedIdIsKeptAndGeneratedOnesStepAside() {
+    testing.assertEqual(idsOf("# b\n\n" + '# Other {#b}' + "\n"), ["b-1", "b"]);
+    testing.assertEqual(idsOf('# Other {#b}' + "\n\n# b\n"), ["b", "b-1"]);
+}
+
+func twoHeadingsOneName() {
+    render('# One {#same}' + "\n\n" + '# Two {#same}' + "\n", false, true);
+}
+
+# Two headings naming one id cannot both be a link's target, and neither can be
+# renamed: that is an error, not a guess.
+func testADuplicateNamedIdIsAnError() {
+    testing.assertThrows("twoHeadingsOneName", "grimoire");
 }

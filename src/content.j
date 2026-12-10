@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * The Markdown-to-HTML renderer. It walks the `markdown` module's document tree
@@ -632,6 +632,44 @@ func renderHeading(n as doctree.Node, id as string) {
 
 # --- the page walk -------------------------------------------------
 
+# namedId is the id a heading names for itself with `{#name}`, or "". It goes
+# through `slugify`: an id reaches an attribute and a URL fragment, and a book
+# that writes `{#my anchor}` means one word.
+func namedId(node as doctree.Node) as string {
+    def named as string init strings.trim(doctree.attr($node, "id"));
+    if ($named == "") {
+        return "";
+    }
+    return util.slugify($named);
+}
+
+# namedIds collects the ids the headings of a page name for themselves, which
+# the generated ones keep clear of. A name used twice is an error: two
+# headings cannot be one link's target, and neither can be renamed.
+func namedIds(doc as doctree.Node) as map of string to bool {
+    def out as map of string to bool;
+    for (def node in doctree.children($doc)) {
+        if (doctree.typeOf($node) != "heading") {
+            continue;
+        }
+        def id as string init namedId($node);
+        if ($id == "") {
+            continue;
+        }
+        if (maps.has($out, $id)) {
+            throw Error{
+                kind: "grimoire",
+                message: "two headings name the id #" + $id,
+                file: "",
+                line: 0,
+                col: 0
+            };
+        }
+        $out[$id] = true;
+    }
+    return $out;
+}
+
 /**
  * Render Markdown source into everything a page needs: the body HTML, the
  * title, the contents list, and the per-section text for the search index.
@@ -642,14 +680,16 @@ func renderHeading(n as doctree.Node, id as string) {
  * @param rawHtml {bool} whether a hand-written HTML block goes to the page
  *   verbatim; false escapes it, so the markup is shown rather than run
  * @return {Rendered} the rendered page
- * @throws {Error} kind "limit" when the document is too deep or too large
+ * @throws {Error} kind "limit" when the document is too deep or too large, kind
+ *   "grimoire" when two headings name the same id
  */
 export func render(md as string, highlighting as bool, rawHtml as bool) {
     def doc as doctree.Node init markdown.parse($md);
     def out as list of string;
     def headings as list of Heading;
     def sections as list of Section;
-    def seen as map of string to int;
+    def named as map of string to bool init namedIds($doc);
+    def used as map of string to bool;
     def title as string init "";
     def anchor as string init "";
     def sectionHeading as string init "";
@@ -670,38 +710,27 @@ export func render(md as string, highlighting as bool, rawHtml as bool) {
             continue;
         }
         def text as string init util.squeeze(doctree.text(searchable($node)));
-        def base as string init util.slugify($text);
-        def id as string init util.uniqueSlug($seen, $base);
-        # Counted in place rather than through `util.remember`, which hands back a
-        # map and so copies the whole of it once per heading. Measured on a page of
-        # 400 headings - which is what `{{#apiref}}` produces from a large source
-        # tree - that is 104 ms of copying against 9 ms, and it grows
-        # quadratically: the reading side, `uniqueSlug`, is borrowed and free.
-        if (maps.has($seen, $base)) {
-            $seen[$base] = $seen[$base] + 1;
-        } else {
-            $seen[$base] = 1;
-        }
         # `## Heading {#named}` names its own anchor, and then the name is the
         # anchor everywhere: the heading, the contents list, the search index.
         # Assigned here rather than in `renderHeading` for exactly that reason -
         # one id per heading, computed once, or a book's own cross-references
-        # would point at a fragment the page does not have.
-        #
-        # It goes through `slugify` too: an id reaches an attribute and a URL
-        # fragment, and a book that writes `{#my anchor}` means one word.
-        def named as string init strings.trim(doctree.attr($node, "id"));
-        if ($named != "") {
-            $id = util.slugify($named);
-            # Counted as well, or a later heading whose own slug happens to be
-            # this name would be given it a second time and one of the two links
-            # would go to the wrong place.
-            if (maps.has($seen, $id)) {
-                $seen[$id] = $seen[$id] + 1;
-            } else {
-                $seen[$id] = 1;
+        # would point at a fragment the page does not have. Every other heading
+        # takes its slug, with `-1`, `-2` ... until it names no id already given
+        # and none a heading names for itself, anywhere on the page.
+        def id as string init namedId($node);
+        if ($id == "") {
+            def base as string init util.slugify($text);
+            $id = $base;
+            def n as int init 1;
+            while (maps.has($used, $id) or maps.has($named, $id)) {
+                $id = $base + "-" + convert.toString($n);
+                $n = $n + 1;
             }
         }
+        # Recorded in place: a helper that took the map and handed it back would
+        # copy it once per heading, which on a page of 400 headings is most of
+        # the render.
+        $used[$id] = true;
         $headings[] = Heading{level: doctree.level($node), text: $text, id: $id};
         if ($title == "" and doctree.level($node) == 1) {
             $title = $text;
