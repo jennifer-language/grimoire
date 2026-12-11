@@ -117,9 +117,14 @@ func contains(outer as string, inner as string) {
 # lost its last component. Refusing costs a re-run; the alternative does not have
 # a re-run.
 func refuseToPrune(c as config.Config) as string {
+    return refuseToPruneFrom($c, absolutePath("."));
+}
+
+# refuseToPruneFrom is refuseToPrune with the working directory `here` (an
+# absolute path) given, so a test does not depend on where it runs.
+func refuseToPruneFrom(c as config.Config, here as string) as string {
     def out as string init absolutePath($c.outDir);
     def src as string init absolutePath($c.srcDir);
-    def here as string init absolutePath(".");
     if (path.dir($out) == $out) {
         return "refusing to empty a filesystem root: " + $out;
     }

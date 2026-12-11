@@ -130,12 +130,16 @@ func testRefusesToDeleteTheSourcesItIsAboutToRead() {
 
 # `--out .. --clean` typed from a subdirectory would empty an ancestor of the
 # directory the command runs in, and everything beside it.
+# The working directory is given: from /work, `..` is `/`, which the root check
+# refuses first.
 func testRefusesAnAncestorOfTheWorkingDirectory() {
-    def refusal as string init refuseToPrune(pruneConfig("/somewhere/else", ".."));
-    testing.assertContains($refusal, "the working directory " + os.cwd() + " is inside it");
     testing.assertContains(
-        refuseToPrune(pruneConfig("/somewhere/else", path.dir(path.dir(os.cwd())))),
-        "is inside it");
+        refuseToPruneFrom(pruneConfig("/somewhere/else", "/book"), "/book/docs"),
+        "refusing to empty /book: the working directory /book/docs is inside it");
+    testing.assertContains(
+        refuseToPruneFrom(pruneConfig("/somewhere/else", "/book"), "/book/docs/part"),
+        "the working directory /book/docs/part is inside it");
+    testing.assertNotEqual(refuseToPrune(pruneConfig("/somewhere/else", "..")), "");
 }
 
 func testRefusesTheHomeDirectoryAndItsAncestors() {
