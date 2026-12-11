@@ -327,6 +327,29 @@ func testImageTargetsSkipsFencedExamples() {
     testing.assertEqual($urls[0], "r.png");
 }
 
+# An image written as code is an example of the syntax, not a picture: the
+# Jennifer manual documents `![](rule.png){decorative="true"}` that way.
+func testImageTargetsSkipsCodeSpans() {
+    def md as string init "use `![](rule.png)` or ``![a](b.png)`` but ![real](r.png)\n";
+    testing.assertEqual(imageTargets($md), ["r.png"]);
+}
+
+# Code spans split off whole; an unpartnered or escaped backtick is text.
+func testCodeSplit() {
+    testing.assertEqual(codeSplit("plain"), ["plain"]);
+    testing.assertEqual(codeSplit("a `b` c"), ["a ", "`b`", " c"]);
+    testing.assertEqual(codeSplit("``a`b`` x `y`"), ["", "``a`b``", " x ", "`y`", ""]);
+    testing.assertEqual(codeSplit("a `` b ` c"), ["a `` b ` c"]);
+    testing.assertEqual(codeSplit("\\`a` x"), ["\\`a` x"]);
+}
+
+# What a code span holds prints as written: no link or image rewrite inside it.
+func testPrintLineLeavesCodeSpans() {
+    testing.assertEqual(
+        printLine("`[x](y.md)` and [x](y.md) and `![](a.png)`", "dir"),
+        "`[x](y.md)` and x and `![](a.png)`");
+}
+
 # The formats `pdf.loadImage` accepts, tested on the name so a book of SVG
 # diagrams is not read into memory to find out.
 func testDrawableAcceptsRastersOnly() {

@@ -487,7 +487,82 @@ func printLinks(line as string) {
  * @return {string} the rewritten line
  */
 export func printLine(line as string, dir as string) {
-    return printLinks(resolveImages($line, $dir));
+    def parts as list of string init codeSplit($line);
+    for (def i in 0..len($parts)) {
+        if ($i % 2 == 0) {
+            $parts[$i] = printLinks(resolveImages($parts[$i], $dir));
+        }
+    }
+    return strings.join($parts, "");
+}
+
+/**
+ * Split a line at its code spans: the even entries are the text between them,
+ * the odd ones the spans themselves, backticks included, so joining the list
+ * gives the line back. A span opens at a run of backticks and closes at the
+ * next run of the same length; a run with no partner is text, as is a backtick
+ * escaped by a backslash. What a code span holds is code, not markup, so the
+ * print rewrites and the image scan leave it alone. A span that continues on
+ * the next line is not seen; each line is split on its own.
+ * @param line {string} one line of Markdown
+ * @return {list of string} text, span, text, ..., text (always an odd count)
+ */
+export func codeSplit(line as string) as list of string {
+    if (not strings.contains($line, "`")) {
+        return [$line];
+    }
+    def cs as list of string init strings.chars($line);
+    def n as int init len($cs);
+    def out as list of string;
+    def start as int init 0;
+    def i as int init 0;
+    while ($i < $n) {
+        if ($cs[$i] == "\\") {
+            $i = $i + 2;
+            continue;
+        }
+        if ($cs[$i] != "`") {
+            $i = $i + 1;
+            continue;
+        }
+        def j as int init $i;
+        while ($j < $n and $cs[$j] == "`") {
+            $j = $j + 1;
+        }
+        def close as int init closingRun($cs, $j, $j - $i);
+        if ($close < 0) {
+            $i = $j;
+            continue;
+        }
+        $out[] = strings.join($cs[$start..$i], "");
+        $out[] = strings.join($cs[$i..$close], "");
+        $start = $close;
+        $i = $close;
+    }
+    $out[] = strings.join($cs[$start..$n], "");
+    return $out;
+}
+
+# closingRun is the end of the first run of exactly `size` backticks at or after
+# `from`, or -1.
+func closingRun(cs as list of string, from as int, size as int) as int {
+    def k as int init $from;
+    def n as int init len($cs);
+    while ($k < $n) {
+        if ($cs[$k] != "`") {
+            $k = $k + 1;
+            continue;
+        }
+        def m as int init $k;
+        while ($m < $n and $cs[$m] == "`") {
+            $m = $m + 1;
+        }
+        if ($m - $k == $size) {
+            return $m;
+        }
+        $k = $m;
+    }
+    return -1;
 }
 
 # prepare demotes a chapter's headings by `by` levels, resolves its links for
@@ -1052,9 +1127,9 @@ func rasterFor(c as config.Config, url as string) {
 }
 
 # imageTargets lists every image target in the book, in reading order and without
-# the ones inside a fence: a chapter that *documents* the syntax writes
-# `![alt](x.png)` in a code block, and loading that file would put bytes in the
-# PDF that nothing ever draws.
+# the ones inside a fence or a code span: a chapter that *documents* the syntax
+# writes `![alt](x.png)` as code, and loading that file would put bytes in the
+# PDF that nothing ever draws, or stop the build when it does not exist.
 func imageTargets(md as string) {
     def out as list of string;
     def inFence as bool init false;
@@ -1066,8 +1141,14 @@ func imageTargets(md as string) {
         if ($inFence or not strings.contains($line, "](")) {
             continue;
         }
-        for (def m in regex.findAll(IMAGE, $line)) {
-            $out[] = $m.groups[1];
+        def parts as list of string init codeSplit($line);
+        for (def i in 0..len($parts)) {
+            if ($i % 2 != 0) {
+                continue;
+            }
+            for (def m in regex.findAll(IMAGE, $parts[$i])) {
+                $out[] = $m.groups[1];
+            }
         }
     }
     return $out;
