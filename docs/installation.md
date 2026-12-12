@@ -34,7 +34,7 @@ jvc app install https://github.com/jennifer-language/grimoire
 ```
 
 ```
-installed grimoire 0.7.0
+installed grimoire 0.8.0
   from:    https://github.com/jennifer-language/grimoire
   app:     /home/you/.local/share/jvc/apps/grimoire (209 file(s))
   command: /home/you/.local/bin/grimoire
@@ -117,13 +117,13 @@ on.
 both together lets apt check the dependency between them:
 
 ```sh
-sudo apt install ./jennifer_0.29.0_amd64.deb ./grimoire_0.7.0_all.deb
+sudo apt install ./jennifer_0.29.0_amd64.deb ./grimoire_0.8.0_all.deb
 ```
 
 **Arch Linux.** The package, or the published `PKGBUILD` to build it yourself:
 
 ```sh
-sudo pacman -U grimoire-0.7.0-1-any.pkg.tar.zst
+sudo pacman -U grimoire-0.8.0-1-any.pkg.tar.zst
 ```
 
 The Arch package depends on `jennifer` without a version, because the
@@ -141,8 +141,8 @@ plugins that ship with Grimoire are installed beside it, in
 **Anywhere else.** The tarball is the same tree, without the packaging:
 
 ```sh
-tar xzf grimoire-0.7.0.tar.gz
-ln -s "$PWD/grimoire-0.7.0/bin/grimoire" ~/.local/bin/grimoire
+tar xzf grimoire-0.8.0.tar.gz
+ln -s "$PWD/grimoire-0.8.0/bin/grimoire" ~/.local/bin/grimoire
 ```
 
 It is reproducible - rebuilding a release tag yields the same bytes - so the
@@ -186,7 +186,7 @@ want a shell in there instead.
 | Tag | What it is |
 | --- | ---------- |
 | `latest` | the newest release - what the commands above pull |
-| `0.7.0` | one release, unchanging |
+| `0.8.0` | one release, unchanging |
 | `0.6` | the newest release of that line |
 | `dev` | the tip of the default branch, unreleased; `main` is the same image |
 
