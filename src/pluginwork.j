@@ -1,20 +1,13 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * Bounded concurrent work for plugins: `work` calls a worker for every item, up
  * to `jobs` at a time, and reports the first failure in item order.
  *
- * It is a module of its own, apart from `pluginkit.j`, for a reason in the
- * interpreter: a `spawn` whose body calls a function value marks the whole run
- * as one in which no module function's read-only parameters are borrowed, from
- * the moment the module holding it is loaded, whether or not the spawn ever
- * runs. Grimoire imports `pluginkit.j`, so while `work` lived there every build
- * copied its arguments on every call (a 250 KB chapter with footnotes took four
- * times as long). Only a plugin that runs work in parallel imports this file,
- * and a module plugin that does so costs the build the same: loaded into
- * Grimoire it turns borrowing off for the rest of that build.
+ * It is a module of its own, apart from `pluginkit.j`, so only a plugin that
+ * runs work in parallel carries it.
  *
  * Like the kit, the file works alone: it imports nothing but the standard
  * library, so a plugin copies it beside its copy of `pluginkit.j`.

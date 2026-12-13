@@ -52,7 +52,6 @@ Everything lives in [`docs/`](docs/index.md), which Grimoire builds with itself:
 | [Themes](docs/themes.md) | the eleven themes, with screenshots, and how to write one |
 | [Publishing on GitHub Pages](docs/github-pages.md) | the shared workflow that publishes a book from its latest release |
 | [Internals](docs/internals.md) | the source layout, and what Grimoire does to the Markdown |
-| [Performance](docs/performance.md) | where the time goes, and why it scales the way it does |
 
 ```sh
 bin/grimoire build --src docs --out docs-site
@@ -60,7 +59,7 @@ bin/grimoire build --src docs --out docs-site
 
 ## Requirements
 
-Jennifer 0.29.0 or newer. `build`, `pdf`, `init`, and `themes` run on both the
+Jennifer 0.30.0 or newer. `build`, `pdf`, `init`, and `themes` run on both the
 default binary and `jennifer-tiny`; `serve` needs the default binary, since
 `jennifer-tiny` stubs `httpd`.
 

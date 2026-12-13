@@ -118,11 +118,10 @@ default, and a `logo` or `favicon` given as a URL.
 | [Themes](themes.md) | the eleven themes, with screenshots, and how to write one |
 | [Publishing on GitHub Pages](github-pages.md) | the shared workflow that publishes a book from its latest release |
 | [Internals](internals.md) | the source layout, and what Grimoire does to the Markdown |
-| [Performance](performance.md) | where the time goes, and why it scales the way it does |
 
 ## Requirements
 
-Jennifer 0.29.0 or newer - or nothing at all beyond a container runtime.
+Jennifer 0.30.0 or newer - or nothing at all beyond a container runtime.
 [Installation](installation.md) has both paths, including which of the two
 interpreter binaries runs which commands.
 

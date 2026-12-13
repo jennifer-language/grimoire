@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * The plugin kit: what a Grimoire plugin written in Jennifer needs from the
@@ -21,8 +21,7 @@
  * launcher exits through, building replies, settings, errors, CommonMark
  * fences, links into `_generated`, content-hash names, and running another
  * program. Bounded concurrent work is in `pluginwork.j`, a module of its own
- * because a `spawn` that calls a function value slows down every program that
- * merely imports it (see that module).
+ * that only a plugin running work in parallel copies.
  * @module pluginkit
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * White-box tests for `plugin.j`, run by `jennifer test src/plugin_test.j`.
@@ -825,7 +825,7 @@ command = "grimoire-not-installed"
 func moduleWith(header as string, body as string) {
     def dir as string init fs.makeTempDir(os.tempDir(), "grimoire-mod-");
     def file as string init path.join($dir, "probe.j");
-    fs.writeString($file, "# pragma-jennifer-version: >=0.29.0\n" + $header + $body);
+    fs.writeString($file, "# pragma-jennifer-version: >=0.30.0\n" + $header + $body);
     return $file;
 }
 

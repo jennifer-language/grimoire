@@ -35,7 +35,7 @@ env:
   # a new one - patch or minor - is a change made here on purpose rather than
   # one that arrives with `latest`. `Dockerfile`, `pages.yml` and
   # `scripts/ci-git-image.sh` pin the same.
-  JENNIFER_TAG: "0.29.0"
+  JENNIFER_TAG: "0.30.0"
 
 jobs:
   # The version numbers, as their own callable workflow. It used to be a block
