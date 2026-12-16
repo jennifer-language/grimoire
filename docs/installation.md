@@ -309,13 +309,13 @@ docker run --rm --user "$(id -u):$(id -g)" \
 Everything else is the same command, so the difference is worth knowing rather
 than copying.
 
-**Docker** runs the container through a root daemon, and the base image runs as
-`nonroot`. Files written into a bind mount would land owned by that user rather
+**Docker** runs the container through a root daemon, and the image runs as the
+user `jennifer` (uid 10001). Files written into a bind mount would land owned by that user rather
 than by you, and `--user "$(id -u):$(id -g)"` is what makes the built site
 yours.
 
 **Rootless Podman** already runs inside a user namespace, and by default maps
-your host UID to root inside the container - so the image's `nonroot` user comes
+your host UID to root inside the container - so the image's `jennifer` user comes
 out as one of your subordinate UIDs on the host, and the built site belongs to
 nobody you can name. `--userns=keep-id` maps your UID to itself instead, which
 gets the same result as Docker's `--user` and makes that flag unnecessary. Under

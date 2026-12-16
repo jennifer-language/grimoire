@@ -49,6 +49,8 @@ Everything lives in [`docs/`](docs/index.md), which Grimoire builds with itself:
 | [Installation](docs/installation.md) | with jvc, from a checkout, or from a container with Docker or Podman |
 | [Commands](docs/commands.md) | every subcommand and flag |
 | [Configuration](docs/configuration.md) | `grimoire.toml`, key by key |
+| [Markdown](docs/markdown.md) | CommonMark and the extensions Grimoire reads |
+| [Plugins](docs/plugins.md) | the plugins that ship, and writing one |
 | [Themes](docs/themes.md) | the eleven themes, with screenshots, and how to write one |
 | [Publishing on GitHub Pages](docs/github-pages.md) | the shared workflow that publishes a book from its latest release |
 | [Internals](docs/internals.md) | the source layout, and what Grimoire does to the Markdown |

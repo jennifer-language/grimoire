@@ -1,6 +1,6 @@
 # Commands
 
-Five commands. Every flag has a long form; the common ones have a short form
+Six commands. Every flag has a long form; the common ones have a short form
 too, and `--help` on any command prints the same table.
 
 ```sh
