@@ -15,4 +15,3 @@
 # Reference
 
 - [Internals](internals.md)
-- [Performance](performance.md)

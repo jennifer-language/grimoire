@@ -161,8 +161,9 @@ authorsLabel = ""                     # -> Ada Lovelace, Grace Hopper
 dotfiles = [".well-known", ".nojekyll"]
 ```
 
-`jobs` above the chapter count simply idles the extra workers. See
-[Performance](performance.md) for what raising it actually buys.
+`jobs` above the chapter count simply idles the extra workers, and the largest
+chapter bounds what any number buys ([Parallel build](internals.md#parallel-build)).
+`1` renders in outline order, which is easier to follow with `--verbose`.
 
 `out` may sit **inside** `src` - `src = "docs"` with `out = "docs/site"` is a
 tidy layout, and it is the one `serve --watch` is built around. Everything under
@@ -680,8 +681,8 @@ whose source is missing stops the build before anything is written.
 | `exclude` | list of string | `[]` | chapters to leave out of the PDF; the site still carries them |
 
 `enabled` is what `--pdf` sets, and `grimoire pdf` renders the PDF regardless of
-it. Expect the PDF to dominate the build - see
-[Performance](performance.md).
+it. The PDF is one serial layout beside the parallel site render, so on a large
+book it decides when the build ends ([Parallel build](internals.md#parallel-build)).
 
 `pageNumbers` needs the total page count, which does not exist until the whole
 book has been laid out, so the build renders the document and *then* stamps the
