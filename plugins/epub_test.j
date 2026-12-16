@@ -113,9 +113,9 @@ func testAChapterIsAWellFormedXmlDocument() {
     testing.assertEqual(xml.tag(xml.decode($out)), "html");
 }
 
-# The chapter body is decoded in the XHTML namespace. Decoded in none, it was
-# encoded as `<body xmlns="">` inside the XHTML `<html>`, and EPUBCheck refused
-# every chapter (RSC-005).
+# The chapter body is decoded in the XHTML namespace. Decoded in none, it would
+# be encoded as `<body xmlns="">` inside the XHTML `<html>`, and EPUBCheck
+# refuses every such chapter (RSC-005).
 func testTheChapterBodyStaysInTheXhtmlNamespace() {
     def out as string init document("en", "Intro", chapterXhtml("# T\n\nA *line*.\n"));
     testing.assertFalse(strings.contains($out, 'xmlns=""'));
@@ -144,9 +144,9 @@ func testHeadingsCarryTheIdsTheSiteGivesThem() {
 }
 
 # The navigation document is the one place `epub:type` is written, and its
-# prefix is declared on the `<html>` element. It used to be encoded and parsed
-# back as a bare `<body>` fragment, where the declaration is out of sight, and an
-# interpreter whose `xml.decode` checks prefixes refused every book with it.
+# prefix is declared on the `<html>` element. Encoded and parsed back as a bare
+# `<body>` fragment, the declaration would be out of sight, and an `xml.decode`
+# that checks prefixes would refuse every book with it.
 func testTheNavigationDocumentIsWellFormedWithItsPrefixDeclared() {
     def out as string init navXhtml(
         "en",

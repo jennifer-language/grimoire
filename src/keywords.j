@@ -94,12 +94,12 @@ func unescape(text as string) {
 # inside. Anchoring both ends is what keeps `join,` and `(spawn` and `module.`
 # out without a separate trimming pass.
 #
-# The classes are Unicode rather than `a-z0-9`, and that is a fix rather than a
-# flourish. `[a-z]` does not match an umlaut, so a word carrying one arrived
-# here in pieces: German `Verg` + u-umlaut + `tung` scored as `verg` and `tung`,
+# The classes are Unicode rather than `a-z0-9`, and that is not a flourish.
+# `[a-z]` does not match an umlaut, so a word carrying one would arrive here in
+# pieces: German `Verg` + u-umlaut + `tung` would score as `verg` and `tung`,
 # two fragments that are not words, that no stop list can name, and that mean
-# nothing to a reader of the tag. Every accented language was shredded the same
-# way; the ASCII ones were not, which is why it went unnoticed.
+# nothing to a reader of the tag. Every accented language would be shredded the
+# same way, and the ASCII ones would not show it.
 #
 # Extracting terms with one regex rather than a character loop is not a
 # micro-optimisation. A loop over `strings.chars` of every section of every

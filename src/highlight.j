@@ -157,17 +157,13 @@ func classifyWord(word as string, next as string) {
 # Each returns the index just past the token it consumed, so the main loop only
 # has to dispatch on the first character.
 #
-# These five take the character list, which on an interpreter without the
-# read-only parameter borrow is one copy of the whole block per call. That is
-# affordable where it is left: between them they run about 5,700 times on this
-# manual. The three things that ran per character or per identifier - the prompt
-# test, the identifier scan, and the slicing - are written out inside `render`
-# instead, where `cs` is a local and no binding copies it.
-#
-# The read-only parameter borrow makes the copy free, so this is a floor rather
-# than a target: what is inlined below is inlined to remove a call per character,
+# These five take the character list, which the read-only parameter borrow
+# passes without a copy; between them they run about 5,700 times on this
+# manual. The three things that run per character or per identifier - the
+# prompt test, the identifier scan, and the slicing - are written out inside
+# `render` instead, where `cs` is a local. That removes a call per character,
 # which costs something on every interpreter. Do not undo it on the grounds that
-# the copy is gone.
+# the copy is free.
 
 func scanLineComment(cs as list of string, at as int) {
     def i as int init $at;

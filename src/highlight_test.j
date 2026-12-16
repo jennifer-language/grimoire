@@ -109,7 +109,7 @@ func testScanBlockCommentUnterminatedStopsAtTheEnd() {
 }
 
 # There is no escape inside a raw string - it simply ends at the first quote.
-# This is the trap that broke a parse in this repository once already.
+# A scanner that honours `\'` here misreads everything after it.
 func testScanRawStringHasNoEscapes() {
     def cs as list of string init strings.chars("'a\\'b");
     testing.assertEqual(scanRawString($cs, 0), 4);

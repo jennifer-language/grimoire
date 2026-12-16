@@ -231,11 +231,11 @@ func document(lang as string, title as string, body as string) {
 # The XHTML wrapper every chapter and the navigation document share, around a
 # `<body>` that is already a tree.
 #
-# A tree, not markup, because the navigation document is built as one: encoding
-# it only for `bodyOf` to parse it back put its `epub:type` in a fragment whose
+# A tree, not markup, because the navigation document is built as one: encoded
+# for `bodyOf` to parse back, its `epub:type` would sit in a fragment whose
 # `xmlns:epub` is declared on the `<html>` around it - outside what is parsed.
-# A parser that checks namespace prefixes refuses that, and the interpreter's
-# `xml.decode` started to.
+# A parser that checks namespace prefixes, the interpreter's `xml.decode` among
+# them, refuses that.
 func xhtmlPage(lang as string, title as string, body as xml.Value) {
     def head as xml.Value init xml.element("head");
     $head = xml.append($head, xml.setAttr(xml.element("meta"), "charset", "utf-8"));
@@ -297,7 +297,7 @@ func mediaOf(name as string) {
 # --- rewriting a chapter ---------------------------------------------
 
 # Rewriting happens on the rendered text rather than on the parsed tree, which
-# looks like the wrong way round now that the document is parsed anyway. It is
+# looks like the wrong way round when the document is parsed anyway. It is
 # not: `xml.children` hands back element children only, so a rebuilt tree would
 # lose the prose between them - "before <a>link</a> after" comes back as two
 # words and a link. The parse validates; the text is what carries the order.

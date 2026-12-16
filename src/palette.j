@@ -324,13 +324,13 @@ def const ADMONITION_DARK as list of string init [
 # width the only thing that gives is the line count - a fourteen-heading page
 # with names like "Immutability, yanking, and deletion" wraps nearly every row,
 # which turns a list that should be scannable at a glance into a paragraph. So
-# they grow with the viewport instead, `clamp` holding the old value as the
-# floor: no narrow screen renders differently than before, and a wide one stops
-# wasting the room it has.
+# they grow with the viewport instead, `clamp` holding a fixed width as the
+# floor: a narrow screen gets that width, and a wide one stops wasting the room
+# it has.
 #
-# The lower bounds are the widths these columns have always had. The upper bounds
-# are where growing them stops helping: past about 400px a chapter list reads as
-# a second column of text rather than as navigation.
+# The lower bounds are those fixed widths. The upper bounds are where growing
+# them stops helping: past about 400px a chapter list reads as a second column
+# of text rather than as navigation.
 def const SIDEBAR_MIN as int init 302;
 def const SIDEBAR_MAX as int init 400;
 def const SIDEBAR_VW as int init 19;
