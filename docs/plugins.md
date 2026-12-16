@@ -437,8 +437,9 @@ Needs `git`, and a checkout rather than an export.
 ### `grimoire-linkcheck`
 
 It fails the build on a dead cross-reference. A build reports a chapter whose
-file is missing, but nothing reports a link inside one that goes nowhere: the
-page is written, it looks right, and the link is dead until a reader finds it.
+file is missing and a `#name` link that its own page does not answer, but not
+a link to another page that goes nowhere: the page is written, it looks right,
+and the link is dead until a reader finds it.
 
 ```toml
 [renderer.linkcheck]
@@ -618,11 +619,7 @@ The plugins that ship import it as `../src/pluginkit.j`, since `plugins/` and
 `"plugin"`, or `"limit"` for a reached cap.
 
 Bounded concurrent work is in a second file, `src/pluginwork.j`, copied the same
-way when a plugin needs it. It is apart from the kit because the interpreter
-turns read-only parameter borrow off for a whole run once a module holding a
-`spawn` that calls a function value is loaded; loaded into Grimoire as a
-module, a plugin that imports it slows the build after it (see
-[Performance](performance.md#practical-notes)).
+way when a plugin needs it.
 
 | Function | |
 | - | - |

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * The build itself: read the outline, render every chapter, write the site, and
@@ -28,6 +28,7 @@ use encoding;
 use xml;
 
 import "html.j" as html;
+import "doctree.j" as doctree;
 import "./config.j" as config;
 import "./summary.j" as summary;
 import "./content.j" as content;
@@ -1038,11 +1039,86 @@ func shipHighlightGrammar(c as config.Config) {
 # to, so the caller can reassemble them in outline order. Concatenating whole
 # workers instead would make the search index depend on how the work was split -
 # the same book would produce a different file at `-j 4` and `-j 16`.
+#
+# A chapter's broken in-page links come back the same way, as `DeadPage`s, so
+# the build reports them in outline order whatever the split.
 def struct Slice {
     chapters as list of int,
     chapterRecords as list of list of search.Record,
-    written as int
+    written as int,
+    deadPages as list of DeadPage
 };
+
+# One chapter's broken in-page links: its index in `pages`, and one
+# `file:line:col: ...` line per link.
+def struct DeadPage {
+    chapter as int,
+    lines as list of string
+};
+
+# deadLine is the report line of one issue in chapter `src`: a position the
+# parser did not give (0) leaves the line or column out.
+func deadLine(src as string, issue as doctree.LinkIssue) as string {
+    def where as string init $src;
+    if ($issue.line > 0) {
+        $where = $where + ":" + convert.toString($issue.line);
+        if ($issue.col > 0) {
+            $where = $where + ":" + convert.toString($issue.col);
+        }
+    }
+    if ($issue.what == "duplicate") {
+        return $where + ": #" + $issue.id + " -> an HTML block repeats an id the page already has";
+    }
+    return $where + ": #" + $issue.id + " -> no such anchor";
+}
+
+# deadReport is the error for a build whose chapters hold broken in-page links,
+# every one listed in outline order, or "" for none.
+func deadReport(pages as list of DeadPage) as string {
+    def ordered as list of DeadPage init lists.sortBy($pages, deadOrder);
+    def lines as list of string;
+    for (def p in $ordered) {
+        for (def line in $p.lines) {
+            $lines[] = $line;
+        }
+    }
+    if (len($lines) == 0) {
+        return "";
+    }
+    return plural(len($lines), "dead in-page link", "dead in-page links") + ":\n" +
+        strings.join($lines, "\n");
+}
+
+func deadOrder(p as DeadPage) as int {
+    return $p.chapter;
+}
+
+# What the chapter workers produced together: the bytes they wrote and the
+# search records in outline order.
+def struct Gathered {
+    written as int,
+    records as list of search.Record
+};
+
+# awaitWorkers waits for every chapter worker and puts their slices together.
+# Every chapter is rendered before the dead links are reported, so one run
+# lists every dead link of the book rather than the first chapter's.
+func awaitWorkers(workers as list of task of Slice, chapters as int) as Gathered {
+    def written as int init 0;
+    def perChapter as list of list of search.Record init emptyGroups($chapters);
+    def deadPages as list of DeadPage;
+    for (def worker in $workers) {
+        def slice as Slice init task.wait($worker);
+        $written = $written + $slice.written;
+        $perChapter = placeRecords($perChapter, $slice);
+        $deadPages = lists.concat($deadPages, $slice.deadPages);
+    }
+    def dead as string init deadReport($deadPages);
+    if ($dead != "") {
+        throw Error{kind: "grimoire", message: $dead, file: "", line: 0, col: 0};
+    }
+    return Gathered{written: $written, records: flattenRecords($perChapter)};
+}
 
 # workerCount picks the parallelism: the configured value, else one worker per
 # CPU, never more workers than there are chapters to render.
@@ -1260,6 +1336,7 @@ func renderSlice(
     def chapters as list of int;
     def chapterRecords as list of list of search.Record;
     def written as int init 0;
+    def deadPages as list of DeadPage;
     def at as int init 0;
     while ($at < len($mine)) {
         def i as int init $mine[$at];
@@ -1267,6 +1344,13 @@ func renderSlice(
         def source as string init path.join(config.contentDir($c), $entry.src);
         note($c, "  render  " + $entry.src + "  ->  " + $entry.out);
         def rendered as content.Rendered init renderChapter($c, $entry.src, $source);
+        if (len($rendered.deadLinks) > 0) {
+            def lines as list of string;
+            for (def issue in $rendered.deadLinks) {
+                $lines[] = deadLine($entry.src, $issue);
+            }
+            $deadPages[] = DeadPage{chapter: $i, lines: $lines};
+        }
         def root as string init util.relPrefix(util.depthOf($entry.out));
         def view as layout.View init layout.View{
             title: plainTitle(titleFor($entry, $rendered)),
@@ -1302,7 +1386,12 @@ func renderSlice(
         }
         $at = $at + 1;
     }
-    return Slice{chapters: $chapters, chapterRecords: $chapterRecords, written: $written};
+    return Slice{
+        chapters: $chapters,
+        chapterRecords: $chapterRecords,
+        written: $written,
+        deadPages: $deadPages
+    };
 }
 
 # rendered names what a renderer reports having written, for the build's own
@@ -1365,7 +1454,9 @@ func buildWarnings(c as config.Config) {
  * task per CPU by default.
  * @param c {config.Config} the book configuration
  * @return {Report} what was written
- * @throws {Error} when the source directory is absent or a chapter fails to render
+ * @throws {Error} when the source directory is absent or a chapter fails to render;
+ *   kind "grimoire" listing every broken in-page link (`file:line:col: #id -> ...`),
+ *   once every chapter is rendered
  */
 export func run(c as config.Config) {
     if (not fs.isDir($c.srcDir)) {
@@ -1435,13 +1526,9 @@ export func run(c as config.Config) {
             return renderSlice($c, $pages, $labels, $items, $brand, $mine);
         };
     }
-    def perChapter as list of list of search.Record init emptyGroups(len($pages));
-    for (def worker in $workers) {
-        def slice as Slice init task.wait($worker);
-        $written = $written + $slice.written;
-        $perChapter = placeRecords($perChapter, $slice);
-    }
-    $records = flattenRecords($perChapter);
+    def gathered as Gathered init awaitWorkers($workers, len($pages));
+    $written = $written + $gathered.written;
+    $records = $gathered.records;
     note($c, "  assets  stylesheet, runtime" + searchNote($c));
     $written = $written +
         writeFile(path.join($c.outDir, "assets/grimoire.css"), theme.stylesheet($c.theme));

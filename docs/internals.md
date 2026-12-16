@@ -45,7 +45,8 @@ examples/
   NAME/             one book per shipped plugin, built by the pipeline
 packaging/
   OVERVIEW.md       the few lines a release page opens with
-  arch/             a PKGBUILD, and notes on building it
+  archlinux/        a PKGBUILD, and notes on building it
+  debian/           the control and copyright files of the .deb
   docker-entrypoint.sh  enables third-party plugins, then execs the launcher
 scripts/
   check-style.sh    no typographic characters, anywhere
@@ -56,6 +57,11 @@ scripts/
   theme-css.j       write one theme's stylesheet to a path
   bench.sh          time a build, and the modules under it
   bench-md.j        the markdown / pdf modules on their own
+  themefile.j       a custom theme read from a TOML file
+  build-deb.sh      the .deb release artifact
+  build-tarball.sh  the tarball release artifact
+  check-tracked.sh  every file the build needs is tracked by git
+  ci-git-image.sh   the interpreter image with git, for CI jobs that need it
 docs/               this documentation, and the book this repository builds
 ```
 
@@ -185,6 +191,50 @@ the same.
 Links are rewritten to match: `[x](guide/syntax.md#anchor)` becomes
 `guide/syntax.html#anchor`, and a directory's `README.md` folds onto its
 `index.html`, with the fragment carried through untouched.
+
+**In-page links are checked.** Once a chapter is rendered, its headings carry
+the ids just assigned and `doctree.checkLinks` checks the tree: a `#id` link
+that no anchor on the page answers is a dead link. A raw HTML block's ids
+are anchors too (when `rawHtml` lets the block through), and one that
+repeats an id the page already has is reported as well. Every chapter is
+rendered first, then the build stops with the whole list in outline order:
+
+```
+grimoire: 2 dead in-page links:
+guide/syntax.md:41:1: #operators -> no such anchor
+intro.md:7:1: #top -> an HTML block repeats an id the page already has
+```
+
+The position is the block holding the link, in the chapter as the
+preprocessors handed it over. Links to other pages and outside the book are
+`grimoire-linkcheck`'s. A footnote, or a heading inside a quote or list, is
+written without an id; a link to the id the parser gave it is not caught.
+
+## Parallel build
+
+Chapters render in parallel, one task per CPU by default (`--jobs 0`). A
+chapter is the unit of work: one parse and one render, never split. Chapter
+sizes in a real book span two orders of magnitude, so past a few jobs the
+largest chapter decides when the render ends, and more jobs only idle.
+
+Work is handed out before the render starts, heaviest chapter first, each to
+the least-loaded worker so far (the longest-processing-time rule), with the
+chapter index breaking ties so the split is the same on every run. Handing the
+outline round-robin leaves the busiest worker with much more than its share;
+sorting by size and dealing out in turn packs the small chapters well and
+leaves nothing to balance the big ones against. Every worker holds its own
+chapter, so memory grows with the job count.
+
+The PDF is one serial layout (below), started as its own task beside the
+chapter workers, so `build --pdf` takes about as long as the longer of the two
+rather than their sum; on a large book that is the PDF, and more jobs do not
+shorten it. `grimoire pdf` skips the site when the PDF is all that is wanted.
+
+The output is byte-identical at any job count. For figures on a given machine,
+book and interpreter, `scripts/bench.sh <book>` runs the whole matrix (startup,
+the site at each `--jobs`, the PDF alone and with the site, a profiler pass)
+into one tab-separated file, recording the machine beside the timings;
+`--quick` takes one repetition at two job settings.
 
 ## Search
 
@@ -430,7 +480,7 @@ paragraph, the command that runs it, and links out.
 It reaches them two different ways, because the two places accept different
 things.
 
-`.github/workflows/release.yml` uses the file as-is for a `v*` tag, adding the
+`.github/workflows/release.yml` uses the file as-is for a release tag, adding the
 pull line for that version and the commit log since the previous tag.
 
 The package page cannot take a file. It shows
@@ -454,7 +504,7 @@ The pipeline asserts its contents for that reason.
 
 ### The plugins the image carries
 
-The nine that ship are in `plugins/`, copied into the image with the rest of
+The twelve that ship are in `plugins/`, copied into the image with the rest of
 Grimoire and found by name. Nothing about the container enables them; a book's
 own table does, as everywhere else.
 
@@ -528,9 +578,7 @@ the `PKGBUILD`'s `check()` runs one.
 
 ## Possible extensions
 
-Not built, but the shape is there for them: a link checker over the resolved
-outline (the build already knows every output path and anchor), and
-multi-language books.
+Not built, but the shape is there for it: multi-language books.
 
 A **`grimoire-plugins` repository** is the next piece of the plugin story, and
 deliberately not a page in this manual. A list of other people's programs
@@ -539,7 +587,7 @@ releases, ties a third-party plugin's visibility to a Grimoire release, and puts
 this repository in the position of curating software it does not maintain. A
 separate project takes a plugin by merge request, carries its own tests against
 the current `api`, and can say what it needs at build time in its own README.
-This manual then documents the contract and the two plugins that ship, which is
+This manual then documents the contract and the plugins that ship, which is
 all it can keep true on its own.
 
 An MCP server is a third. `grimoire mcp` over stdio - the transport the protocol

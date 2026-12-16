@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * The Markdown-to-HTML renderer. It walks the `markdown` module's document tree
@@ -83,12 +83,17 @@ export def struct Section {
  * @field title {string} the first level-one heading, or "" when there is none
  * @field headings {list of Heading} every heading, in document order
  * @field sections {list of Section} the page sliced at its headings
+ * @field deadLinks {list of doctree.LinkIssue} the page's broken in-page links:
+ *   a `#id` link no anchor on the page answers (`"missing"`), and an id a raw
+ *   HTML block gives that a heading or an earlier block already has
+ *   (`"duplicate"`), in source order; empty for a sound page
  */
 export def struct Rendered {
     html as string,
     title as string,
     headings as list of Heading,
-    sections as list of Section
+    sections as list of Section,
+    deadLinks as list of doctree.LinkIssue
 };
 
 # Attribute values are rendered inside double quotes, so they need the quote
@@ -670,6 +675,101 @@ func namedIds(doc as doctree.Node) as map of string to bool {
     return $out;
 }
 
+# --- in-page links -------------------------------------------------
+#
+# `doctree.checkLinks` checks a tree against the ids the tree holds, so the
+# page walk first puts the id it gave each heading on the heading's node.
+# Two kinds of anchor are not on the tree that way. A raw HTML block puts its
+# elements' ids on the page as markup, so those are read out of the block;
+# and a node grimoire writes without an id (a footnote, a heading inside a
+# quote or list) still holds the one the parser gave it, so a link to it
+# counts as found.
+
+# One id a raw HTML block puts on the page, at the block's position.
+def struct RawId {
+    id as string,
+    line as int,
+    col as int
+};
+
+# htmlIds adds the ids of an HTML subtree's elements to `ids`, in document
+# order.
+func htmlIds(n as html.Node, ids as list of string) as list of string {
+    if (html.hasAttr($n, "id")) {
+        $ids[] = html.attrOf($n, "id");
+    }
+    for (def child in $n.children) {
+        $ids = htmlIds($child, $ids);
+    }
+    return $ids;
+}
+
+# rawIds adds the ids of the HTML blocks among `blocks` that reach the page as
+# markup: with `rawHtml` every block at the top level or inside a quote or
+# callout (`renderBlock`), and a MathML block whatever it says. One in a list
+# is escaped (`renderSpan`), so its ids are text.
+func rawIds(
+    blocks as list of doctree.Node,
+    rawHtml as bool,
+    out as list of RawId) as list of RawId {
+    for (def n in $blocks) {
+        def kind as string init doctree.typeOf($n);
+        if ($kind == "quote" or $kind == "admonition") {
+            $out = rawIds(doctree.children($n), $rawHtml, $out);
+            continue;
+        }
+        if ($kind != "html_block" or not ($rawHtml or mathml.blockMarkup($n) != "")) {
+            continue;
+        }
+        for (def id in htmlIds(html.parse(doctree.text($n)), [])) {
+            $out[] = RawId{id: $id, line: $n.line, col: $n.col};
+        }
+    }
+    return $out;
+}
+
+# deadLinks is what `Rendered.deadLinks` reports for `doc`, whose top-level
+# headings already hold the ids the page gives them. Of `checkLinks`' issues
+# only a `link`'s `"missing"` is the page's: the parser's own duplicate or
+# malformed ids sit on nodes grimoire writes without one, and a footnote
+# reference is text on the page, not a link.
+func deadLinks(doc as doctree.Node, rawHtml as bool) as list of doctree.LinkIssue {
+    def found as map of string to bool;
+    for (def n in doctree.children($doc)) {
+        if (doctree.typeOf($n) == "heading") {
+            $found[doctree.attr($n, "id")] = true;
+        }
+    }
+    def out as list of doctree.LinkIssue;
+    for (def r in rawIds(doctree.children($doc), $rawHtml, [])) {
+        if (maps.has($found, $r.id)) {
+            $out[] = doctree.LinkIssue{
+                pointer: "",
+                line: $r.line,
+                col: $r.col,
+                kind: "html_block",
+                id: $r.id,
+                what: "duplicate"
+            };
+            continue;
+        }
+        $found[$r.id] = true;
+    }
+    for (def issue in doctree.checkLinks($doc)) {
+        def dead as bool init $issue.what == "missing" and $issue.kind == "link";
+        if ($dead and not maps.has($found, $issue.id)) {
+            $out[] = $issue;
+        }
+    }
+    return lists.sortBy($out, issueOrder);
+}
+
+# issueOrder sorts issues by source position; `sortBy` is stable, so two on
+# one block keep their order.
+func issueOrder(i as doctree.LinkIssue) as int {
+    return $i.line * 1000000 + $i.col;
+}
+
 /**
  * Render Markdown source into everything a page needs: the body HTML, the
  * title, the contents list, and the per-section text for the search index.
@@ -679,7 +779,8 @@ func namedIds(doc as doctree.Node) as map of string to bool {
  * @param highlighting {bool} whether to highlight Jennifer code blocks in place
  * @param rawHtml {bool} whether a hand-written HTML block goes to the page
  *   verbatim; false escapes it, so the markup is shown rather than run
- * @return {Rendered} the rendered page
+ * @return {Rendered} the rendered page, with its broken in-page links in
+ *   `deadLinks` for the caller to report
  * @throws {Error} kind "limit" when the document is too deep or too large, kind
  *   "grimoire" when two headings name the same id
  */
@@ -694,7 +795,13 @@ export func render(md as string, highlighting as bool, rawHtml as bool) {
     def anchor as string init "";
     def sectionHeading as string init "";
     def buffer as list of string;
+    # Where each heading sits among the top-level blocks, and its id: the ids go
+    # onto the tree after the walk, for `deadLinks`. Written during it, each
+    # write would land on the tree the loop is still reading.
+    def at as int init -1;
+    def placed as list of int;
     for (def node in doctree.children($doc)) {
+        $at = $at + 1;
         def kind as string init doctree.typeOf($node);
         if ($kind != "heading") {
             $out[] = renderBlock($node, $highlighting, $rawHtml);
@@ -731,6 +838,7 @@ export func render(md as string, highlighting as bool, rawHtml as bool) {
         # copy it once per heading, which on a page of 400 headings is most of
         # the render.
         $used[$id] = true;
+        $placed[] = $at;
         $headings[] = Heading{level: doctree.level($node), text: $text, id: $id};
         if ($title == "" and doctree.level($node) == 1) {
             $title = $text;
@@ -755,11 +863,15 @@ export func render(md as string, highlighting as bool, rawHtml as bool) {
             text: strings.join($buffer, " ")
         };
     }
+    for (def h in 0..len($placed)) {
+        $doc.children[$placed[$h]].attrs["id"] = $headings[$h].id;
+    }
     return Rendered{
         html: strings.join($out, "\n"),
         title: $title,
         headings: $headings,
-        sections: $sections
+        sections: $sections,
+        deadLinks: deadLinks($doc, $rawHtml)
     };
 }
 

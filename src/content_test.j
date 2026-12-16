@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * White-box tests for `content.j`, run by `jennifer test src/content_test.j`.
@@ -1002,4 +1002,67 @@ func twoHeadingsOneName() {
 # renamed: that is an error, not a guess.
 func testADuplicateNamedIdIsAnError() {
     testing.assertThrows("twoHeadingsOneName", "grimoire");
+}
+
+# --- in-page links ---------------------------------------------------
+
+# deadOf lists a page's broken in-page links as `line:col what #id`.
+func deadOf(md as string, rawHtml as bool) as list of string {
+    def out as list of string;
+    for (def i in render($md, false, $rawHtml).deadLinks) {
+        $out[] = "{$i.line}:{$i.col} {$i.what} #{$i.id}";
+    }
+    return $out;
+}
+
+# A link answered by a heading's generated id, a disambiguated one, a named
+# one (slugified, as the page writes it) or a percent-escaped fragment is sound.
+func testLinksToHeadingIdsAreFound() {
+    def md as string init "# Intro\n\n## Use\n\n## Use\n\n" + '## Other {#Named}' + "\n\n" +
+        "## Café\n\n[a](#intro) [b](#use-1) [c](#named) [d](#%63afe)\n";
+    testing.assertEqual(deadOf($md, true), []);
+}
+
+# A link to no anchor is reported at the block that holds it, in source
+# order, however deep it sits.
+func testALinkToNoAnchorIsReported() {
+    def md as string init "# A\n\nSee [x](#nowhere).\n\n- item\n- [y](#gone)\n\n> [z](#a)\n";
+    testing.assertEqual(deadOf($md, true), ["3:1 missing #nowhere", "6:1 missing #gone"]);
+}
+
+# The slug is the anchor: the heading's text as written is not.
+func testTheHeadingTextIsNotAnAnchor() {
+    testing.assertEqual(deadOf("# Two Words\n\n[x](#Two Words)\n", true), []);
+    testing.assertEqual(
+        deadOf("# Two Words\n\n[x](#Two-Words)\n", true),
+        ["3:1 missing #Two-Words"]);
+}
+
+# A raw HTML block puts its ids on the page: at the top level and inside a
+# quote or callout. Escaped (`rawHtml` off, or inside a list) it puts none.
+func testRawHtmlIdsAreAnchorsOnlyWhenRaw() {
+    def md as string init '<div id="box"><span id="inner"></span></div>' + "\n\n" +
+        '> <p id="quoted">q</p>' + "\n\n" + "[a](#box) [b](#inner) [c](#quoted)\n";
+    testing.assertEqual(deadOf($md, true), []);
+    testing.assertEqual(
+        deadOf($md, false),
+        ["5:1 missing #box", "5:1 missing #inner", "5:1 missing #quoted"]);
+    def listed as string init "- item\n\n  <div id=\"x\"></div>\n\n[a](#x)\n";
+    testing.assertEqual(deadOf($listed, true), ["5:1 missing #x"]);
+}
+
+# An HTML block repeating an id a heading or an earlier block has is a page
+# with two targets for one link.
+func testARawIdRepeatingAnAnchorIsReported() {
+    def md as string init "# Top\n\n" + '<div id="top"></div>' + "\n\n" +
+        '<div id="x"></div>' + "\n\n" + '<section><p id="x"></p></section>' + "\n";
+    testing.assertEqual(deadOf($md, true), ["3:1 duplicate #top", "7:1 duplicate #x"]);
+}
+
+# Footnote references are text on the page, so the parser's note ids and
+# back links are not checked; a link outside the page is not this check's.
+func testFootnotesAndOtherPagesAreNotChecked() {
+    def md as string init "# A\n\nText[^1] and [p](other.md#x) and " +
+        "[w](https://example.org/#y).\n\n[^1]: The note.\n";
+    testing.assertEqual(deadOf($md, true), []);
 }

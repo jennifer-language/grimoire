@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * White-box tests for `keywords.j`, run by `jennifer test src/keywords_test.j`.
@@ -35,7 +35,13 @@ use strings;
 func page(title as string, headings as list of content.Heading, body as string, html as string) {
     def sections as list of content.Section;
     $sections[] = content.Section{anchor: "", heading: "", text: $body};
-    return content.Rendered{html: $html, title: $title, headings: $headings, sections: $sections};
+    return content.Rendered{
+        html: $html,
+        title: $title,
+        headings: $headings,
+        sections: $sections,
+        deadLinks: []
+    };
 }
 
 func h(level as int, text as string) {

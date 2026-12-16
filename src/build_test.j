@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.30.0
 
 /**
  * White-box tests for `build.j`, run by `jennifer test src/build_test.j`.
@@ -276,7 +276,8 @@ func testTitleForPrefersTheOutline() {
         html: "",
         title: "From the chapter",
         headings: [],
-        sections: []
+        sections: [],
+        deadLinks: []
     };
     testing.assertEqual(titleFor(entry("From the outline", "x.md"), $r), "From the outline");
     testing.assertEqual(titleFor(entry("", "x.md"), $r), "From the chapter");
@@ -496,7 +497,8 @@ func testPlaceRecordsRestoresOutlineOrder() {
             [search.record("c.html", "C", "", "", "third", 1200)],
             [search.record("a.html", "A", "", "", "first", 1200)]
         ],
-        written: 0
+        written: 0,
+        deadPages: []
     };
     def placed as list of list of search.Record init placeRecords($groups, $slice);
     testing.assertEqual($placed[0][0].path, "a.html");
@@ -527,7 +529,8 @@ func testPageRecordsSkipsAnEmptyLeadIn() {
         sections: [
             content.Section{anchor: "", heading: "", text: ""},
             content.Section{anchor: "a", heading: "A", text: "body"}
-        ]
+        ],
+        deadLinks: []
     };
     def records as list of search.Record init pageRecords(config.defaults(), "x.html", "T", $r);
     testing.assertEqual(len($records), 1);
@@ -541,7 +544,8 @@ func testPageKeywordsFollowsTheSetting() {
         html: "",
         title: "Concurrency",
         headings: [],
-        sections: []
+        sections: [],
+        deadLinks: []
     };
     def c as config.Config init config.defaults();
     testing.assertContains(pageKeywords($c, $r), "concurrency");
@@ -1065,8 +1069,8 @@ func testCopyAssetsFromARootKeepsWholePaths() {
 
 # --- writeFile -------------------------------------------------------
 
-# The report prints this as "55 KiB". `len` on a string is its rune count, so a
-# book with any non-ASCII text in it under-reported what it had written.
+# The report prints this as "55 KiB". `len` on a string is its rune count, which
+# would under-report a book with any non-ASCII text in it.
 func testWriteFileReturnsBytesNotRunes() {
     def root as string init fs.makeTempDir(os.tempDir(), "grimoire-bytes-");
     def target as string init path.join($root, "page.html");
@@ -1128,4 +1132,89 @@ func testDotfilesAreNotPublishedUnlessListed() {
     testing.assertTrue(fs.isFile(path.join($root, "site/.nojekyll")));
     testing.assertFalse(fs.exists(path.join($root, "site/.env")));
     fs.removeAll($root);
+}
+
+# --- dead in-page links ----------------------------------------------
+
+func issue(line as int, col as int, what as string, id as string) as doctree.LinkIssue {
+    return doctree.LinkIssue{
+        pointer: "",
+        line: $line,
+        col: $col,
+        kind: "link",
+        id: $id,
+        what: $what
+    };
+}
+
+# A line names the chapter and as much of the position as the parser gave.
+func testDeadLineNamesTheChapterAndPosition() {
+    testing.assertEqual(
+        deadLine("a.md", issue(3, 1, "missing", "x")),
+        "a.md:3:1: #x -> no such anchor");
+    testing.assertEqual(
+        deadLine("a.md", issue(3, 0, "missing", "x")),
+        "a.md:3: #x -> no such anchor");
+    testing.assertEqual(
+        deadLine("a.md", issue(0, 0, "missing", "x")),
+        "a.md: #x -> no such anchor");
+    testing.assertEqual(
+        deadLine("a.md", issue(5, 1, "duplicate", "top")),
+        "a.md:5:1: #top -> an HTML block repeats an id the page already has");
+}
+
+# The report is in outline order whichever worker finished first, and a
+# sound book has none.
+func testDeadReportIsInOutlineOrder() {
+    def pages as list of DeadPage init [
+        DeadPage{chapter: 2, lines: ["c.md:1:1: #z -> no such anchor"]},
+        DeadPage{
+            chapter: 0,
+            lines: ["a.md:1:1: #x -> no such anchor", "a.md:2:1: #y -> no such anchor"]
+        }
+    ];
+    testing.assertEqual(
+        deadReport($pages),
+        "3 dead in-page links:\na.md:1:1: #x -> no such anchor\na.md:2:1: #y -> no such anchor\n" +
+            "c.md:1:1: #z -> no such anchor");
+    testing.assertEqual(deadReport([]), "");
+}
+
+# A book with two broken chapters, rendered by three workers.
+func deadBook() as config.Config {
+    def root as string init fs.makeTempDir(os.tempDir(), "grimoire-dead-");
+    def src as string init path.join($root, "src");
+    fs.mkdirAll($src);
+    fs.writeString(
+        path.join($src, "SUMMARY.md"),
+        "# Summary\n\n- [One](one.md)\n- [Two](two.md)\n- [Three](three.md)\n");
+    fs.writeString(path.join($src, "one.md"), "# One\n\nTo [nowhere](#nowhere).\n");
+    fs.writeString(path.join($src, "two.md"), "# Two\n\nTo [two](#two).\n");
+    fs.writeString(
+        path.join($src, "three.md"),
+        "# Three\n\n" + '<div id="three"></div>' + "\n\nTo [gone](#gone).\n");
+    def c as config.Config init config.defaults();
+    $c.srcDir = $src;
+    $c.outDir = path.join($root, "site");
+    $c.jobs = 3;
+    return $c;
+}
+
+# The build fails once every chapter is rendered, listing every dead link of
+# the book, not only the first chapter's.
+func testABuildWithDeadLinksFailsListingThemAll() {
+    def c as config.Config init deadBook();
+    def message as string init "";
+    try {
+        run($c);
+    } catch (e) {
+        testing.assertEqual($e.kind, "grimoire");
+        $message = $e.message;
+    }
+    testing.assertEqual(
+        $message,
+        "3 dead in-page links:\none.md:3:1: #nowhere -> no such anchor\n" +
+            "three.md:3:1: #three -> an HTML block repeats an id the page already has\n" +
+            "three.md:5:1: #gone -> no such anchor");
+    fs.removeAll(path.dir($c.srcDir));
 }

@@ -100,7 +100,8 @@ through the same slug rule as a generated anchor (lowercased, punctuation
 dropped), and it is kept wherever it stands: a generated anchor that would
 produce the same slug, before or after it, gets `-1` instead. Two headings on one
 page naming the same anchor stop the build, naming the chapter. Use it when a
-URL was published once and the heading has to change.
+URL was published once and the heading has to change. A `#name` link that no
+anchor on its page answers stops the build too ([in-page links](internals.md#anchors)).
 
 A link or an image can take a class:
 
