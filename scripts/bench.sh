@@ -248,11 +248,16 @@ meta bench.jobs "$jobs"
 # A copy of the book's configuration with the PDF switched off, for the site
 # cases. Grimoire has a `--pdf` flag but no `--no-pdf`, so a book whose
 # grimoire.toml turns the PDF on would otherwise render one in every case and
-# there would be no site-only measurement at all. Everything else is untouched,
-# and the paths in it stay relative to the book, which is where each build runs.
-awk '
+# there would be no site-only measurement at all. The paths in it stay relative
+# to the book, which is where each build runs, except a theme file: Grimoire
+# reads that relative to the configuration file, which this copy has moved, so
+# it is made absolute. Everything else is untouched.
+awk -v book="$book" '
     /^[[:space:]]*\[/ { sect = $0; gsub(/[][ \t]/, "", sect) }
     sect == "pdf" && /^[[:space:]]*enabled[[:space:]]*=/ { print "enabled = false"; next }
+    sect == "html" && /^[[:space:]]*theme[[:space:]]*=[[:space:]]*"[^"\/][^"]*(\/|\.toml")/ {
+        sub(/"/, "\"" book "/")
+    }
     { print }
 ' "$book/grimoire.toml" >"$work/site.toml"
 book_pdf=$(awk -F'=' '
@@ -389,10 +394,18 @@ profile_case() {
             if (v ~ /^[0-9.]+s$/) { return n * 1000000 }
             return n + 0
         }
-        $1 ~ /^[0-9]+$/ && NF >= 4 {
+        # HITS SELF WAIT CUM FUNCTION POSITION SOURCE. A function name can
+        # hold a space (`<top level>`), so the position is the first column
+        # after CUM shaped `file:line:col`.
+        $1 ~ /^[0-9]+$/ && NF >= 6 {
+            pos = ""
+            for (i = 5; i <= NF; i++) {
+                if ($i ~ /:[0-9]+:[0-9]+$/) { pos = $i; break }
+            }
+            if (pos == "") { next }
             rank++
             if (rank > top) { exit }
-            printf "prof\t%s\t%d\t%d\t%d\t%d\t%s\n", c, rank, $1, us($2), us($3), $4
+            printf "prof\t%s\t%d\t%d\t%d\t%d\t%s\n", c, rank, $1, us($2), us($4), pos
         }
     ' "$work/prof.txt" >>"$out"
 }
