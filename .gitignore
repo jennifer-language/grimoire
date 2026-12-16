@@ -10,3 +10,7 @@ sample-docs/
 # `.github/workflows/docker.yml`.
 plugins-src/*
 !plugins-src/README.md
+
+# jvc vendor tree (never committed; `jvc install` rebuilds it from the lockfile)
+vendor/
+.jvc/

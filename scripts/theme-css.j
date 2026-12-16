@@ -38,4 +38,4 @@ if (not theme.has($name)) {
     exit 1;
 }
 
-fs.writeString(os.ARGS[2], theme.stylesheet($name));
+fs.writeString(os.ARGS[2], theme.stylesheetFor($name));

@@ -11,7 +11,7 @@
 
 [package]
 name = "@jennifer/grimoire"
-version = "0.8.0"
+version = "0.9.0"
 description = "Build a documentation website, and a printable PDF, from a directory of Markdown files"
 license = "LGPL-3.0-only"
 authors = ["mplx <jennifer@mplx.dev>"]
@@ -49,6 +49,13 @@ manual = "https://grimoire.jennifer-lang.dev/"
 # `doctree.checkLinks` (the build's in-page link check) of 0.30.
 jennifer = ">=0.30.0"
 
-# No [decks] table: Grimoire depends on no other deck. Everything it imports -
-# args, html, markdown, pdf - is a system library that ships with the
-# interpreter.
+# One deck: the themes Grimoire shares with cantrip and lore. It is not in the
+# registry; [sources] names its repository, `camcorder.lock` pins the commit,
+# and `scripts/vendor.sh` (or `jvc install`) puts it in vendor/, which every
+# channel carries (the release tarball, Debian, Arch, Docker). Everything else
+# Grimoire imports - args, html, markdown, pdf - ships with the interpreter.
+[decks]
+"@jennifer/themes" = "^0.2.0"
+
+[sources]
+"@jennifer/themes" = "https://git.jennifer-lang.dev/jennifer-language/shared-themes.git"

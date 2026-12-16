@@ -3,318 +3,28 @@
 # pragma-jennifer-version: >=0.30.0
 
 /**
- * The theme model and the stylesheet generator. A `Theme` is a pair of
- * `Palette`s - one for light, one for dark - plus type and metric choices; the
- * generator turns it into a single stylesheet where every colour is a custom
- * property, so the dark mode is not an afterthought a theme can forget: writing
- * a theme means filling in both palettes.
+ * The site's stylesheet: a theme's custom properties, then the layout rules.
+ * The themes themselves, their palettes, code and admonition colours, come
+ * from `@jennifer/themes`, resolved for its `web` layer; what is Grimoire's
+ * own is how a page is laid out, which reads colour, type and metrics only
+ * through the `--gr-*` properties, and the column widths, which are not
+ * per-theme.
  *
- * The layout rules themselves live in one constant sheet that only ever reads
- * `var(--gr-*)`, which is why a new theme is roughly thirty lines of colour and
- * nothing else.
- * @module palette
+ * Every colour is a custom property, so the dark mode is not an afterthought
+ * a theme can forget: both palettes are always written, and the layout sheet
+ * never has to know which mode is active.
+ * @module stylesheet
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only
  */
 use strings;
 use convert;
 
-/**
- * One colour scheme. Every field is a CSS colour, in whatever notation you
- * prefer, and every field is required - a theme that forgets one would render a
- * broken mode rather than a slightly different one.
- * @field bg {string} the page background
- * @field surface {string} raised surfaces: sidebar, code blocks, cards
- * @field surfaceAlt {string} hover and zebra-stripe fills
- * @field border {string} hairline rules and outlines
- * @field text {string} body text
- * @field muted {string} secondary text: captions, breadcrumbs, metadata
- * @field heading {string} heading text
- * @field accent {string} links, the active chapter, focus rings
- * @field accentHover {string} the accent under a pointer
- * @field onAccent {string} text drawn on top of an accent fill
- * @field codeText {string} code text
- * @field codeBg {string} inline-code and code-block background
- * @field selection {string} the text-selection highlight
- * @field shadow {string} the shadow colour, including its alpha
- */
-export def struct Palette {
-    bg as string,
-    surface as string,
-    surfaceAlt as string,
-    border as string,
-    text as string,
-    muted as string,
-    heading as string,
-    accent as string,
-    accentHover as string,
-    onAccent as string,
-    codeText as string,
-    codeBg as string,
-    selection as string,
-    shadow as string
-};
+import "@jennifer/themes/model.j" as model;
+import "@jennifer/themes/css.j" as css;
 
-/**
- * A complete theme: identity, both colour schemes, the type stack, and the two
- * metrics that decide how the page is proportioned.
- * @field name {string} the identifier used in `grimoire.toml`
- * @field label {string} the human-readable name
- * @field description {string} a one-line summary, shown by `grimoire themes`
- * @field light {Palette} the light scheme
- * @field dark {Palette} the dark scheme
- * @field fontBody {string} the body font stack
- * @field fontHeading {string} the heading font stack
- * @field fontMono {string} the monospace font stack
- * @field radius {int} the corner radius, in pixels
- * @field contentWidth {int} the measure of the text column, in pixels
- */
-export def struct Theme {
-    name as string,
-    label as string,
-    description as string,
-    light as Palette,
-    dark as Palette,
-    fontBody as string,
-    fontHeading as string,
-    fontMono as string,
-    radius as int,
-    contentWidth as int
-};
-
-# The three stacks every shipped theme draws from. Each ends in a generic family,
-# so a host with none of the named faces still renders the intended shape.
-def const STACK_SANS as string init 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", ' +
-    'Roboto, "Helvetica Neue", Arial, sans-serif';
-def const STACK_SERIF as string init '"Iowan Old Style", "Palatino Linotype", Palatino, ' +
-    '"Book Antiqua", Georgia, ui-serif, serif';
-def const STACK_MONO as string init 'ui-monospace, "SF Mono", "JetBrains Mono", ' +
-    '"Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace';
-
-/**
- * The default sans-serif stack.
- * @return {string} the font stack
- */
-export func sans() {
-    return STACK_SANS;
-}
-
-/**
- * The default serif stack.
- * @return {string} the font stack
- */
-export func serif() {
-    return STACK_SERIF;
-}
-
-/**
- * The default monospace stack.
- * @return {string} the font stack
- */
-export func mono() {
-    return STACK_MONO;
-}
-
-/**
- * Build a palette from its fourteen colours, in the order the struct declares
- * them. A positional builder keeps a theme file readable as a colour table.
- * @param bg {string} the page background
- * @param surface {string} raised surfaces
- * @param surfaceAlt {string} hover and stripe fills
- * @param border {string} hairlines
- * @param text {string} body text
- * @param muted {string} secondary text
- * @param heading {string} heading text
- * @param accent {string} links and active state
- * @param accentHover {string} the hovered accent
- * @param onAccent {string} text on an accent fill
- * @param codeText {string} code text
- * @param codeBg {string} code background
- * @param selection {string} the selection highlight
- * @param shadow {string} the shadow colour
- * @return {Palette} the palette
- */
-export func palette(
-    bg as string,
-    surface as string,
-    surfaceAlt as string,
-    border as string,
-    text as string,
-    muted as string,
-    heading as string,
-    accent as string,
-    accentHover as string,
-    onAccent as string,
-    codeText as string,
-    codeBg as string,
-    selection as string,
-    shadow as string) {
-    return Palette{
-        bg: $bg,
-        surface: $surface,
-        surfaceAlt: $surfaceAlt,
-        border: $border,
-        text: $text,
-        muted: $muted,
-        heading: $heading,
-        accent: $accent,
-        accentHover: $accentHover,
-        onAccent: $onAccent,
-        codeText: $codeText,
-        codeBg: $codeBg,
-        selection: $selection,
-        shadow: $shadow
-    };
-}
-
-/**
- * A colour as three 0-255 channels - what the PDF layer wants, since it takes
- * `rgb(r, g, b)` integers rather than CSS notation.
- * @field r {int} red 0-255
- * @field g {int} green 0-255
- * @field b {int} blue 0-255
- */
-export def struct Rgb {
-    r as int,
-    g as int,
-    b as int
-};
-
-# hexDigit maps one hex character to its value, or -1. Written out rather than
-# reached for through `convert`, which parses decimal only.
-func hexDigit(ch as string) {
-    def c as string init strings.lower($ch);
-    def digits as string init "0123456789abcdef";
-    def i as int init 0;
-    for (def d in strings.chars($digits)) {
-        if ($d == $c) {
-            return $i;
-        }
-        $i = $i + 1;
-    }
-    return -1;
-}
-
-func hexPair(hex as string, at as int) {
-    def hi as int init hexDigit($hex[$at..$at + 1]);
-    def lo as int init hexDigit($hex[$at + 1..$at + 2]);
-    if ($hi < 0 or $lo < 0) {
-        return -1;
-    }
-    return $hi * 16 + $lo;
-}
-
-/**
- * Parse a `#rrggbb` palette colour into channels. A value in any other notation
- * - the `rgba(...)` a selection or shadow uses - has no single opaque colour to
- * report, so it comes back as mid grey rather than as an error: this is used to
- * tint a heading bar, and a slightly wrong bar beats a failed build.
- * @param hex {string} the colour, as `#rrggbb`
- * @return {Rgb} the channels
- */
-export func parseHex(hex as string) {
-    if (len($hex) != 7 or not strings.startsWith($hex, "#")) {
-        return Rgb{r: 128, g: 128, b: 128};
-    }
-    def r as int init hexPair($hex, 1);
-    def g as int init hexPair($hex, 3);
-    def b as int init hexPair($hex, 5);
-    if ($r < 0 or $g < 0 or $b < 0) {
-        return Rgb{r: 128, g: 128, b: 128};
-    }
-    return Rgb{r: $r, g: $g, b: $b};
-}
-
-/**
- * Mix a colour toward white, keeping `percent` of it. This is what turns a theme
- * accent into a heading bar light enough to read black text on - and light enough
- * to survive a monochrome printer.
- * @param c {Rgb} the colour
- * @param percent {int} how much of the colour to keep, 0-100
- * @return {Rgb} the tinted colour
- */
-export func tint(c as Rgb, percent as int) {
-    def keep as int init $percent;
-    if ($keep < 0) {
-        $keep = 0;
-    }
-    if ($keep > 100) {
-        $keep = 100;
-    }
-    def rest as int init 100 - $keep;
-    return Rgb{
-        r: ($c.r * $keep + 255 * $rest) // 100,
-        g: ($c.g * $keep + 255 * $rest) // 100,
-        b: ($c.b * $keep + 255 * $rest) // 100
-    };
-}
-
-# The syntax palette. Unlike everything else here it is not per-theme: one pair
-# tuned to sit on both a warm parchment and a cool slate surface reads better
-# across every theme than a hand-tuned set per theme would, and it is one place
-# to fix rather than many. A book that wants different token colours can
-# override the `--gr-syn-*` properties, or switch on highlight.js and pick any
-# of its stylesheets - those load after this one and win.
-def const SYNTAX_LIGHT as list of string init [
-    "--gr-syn-comment: #9aa0a6",
-    "--gr-syn-keyword: #a626a4",
-    "--gr-syn-type: #0184bc",
-    "--gr-syn-literal: #986801",
-    "--gr-syn-string: #50a14f",
-    "--gr-syn-number: #986801",
-    "--gr-syn-variable: #e45649",
-    "--gr-syn-symbol: #b26a00",
-    "--gr-syn-builtin: #c18401",
-    "--gr-syn-title: #4078f2"
-];
-def const SYNTAX_DARK as list of string init [
-    "--gr-syn-comment: #7f848e",
-    "--gr-syn-keyword: #c678dd",
-    "--gr-syn-type: #56b6c2",
-    "--gr-syn-literal: #d19a66",
-    "--gr-syn-string: #98c379",
-    "--gr-syn-number: #d19a66",
-    "--gr-syn-variable: #e06c75",
-    "--gr-syn-symbol: #e5c07b",
-    "--gr-syn-builtin: #e5c07b",
-    "--gr-syn-title: #61afef"
-];
-
-# The admonition palette, and not per-theme either, for the reason above and one
-# more: these colours *mean* something. A warning is amber in every book or it is
-# not a warning, and a reader who has seen one on GitHub should recognise it here
-# without being told - which is why the five hues are GitHub's.
-#
-# Each kind names an accent, used for the rule down the side and for the label,
-# and a fill. The fill is the same hue at low alpha rather than an opaque tint,
-# so it composes with whatever the theme put behind it: the panel reads as a wash
-# of colour over parchment, slate, or anything else a palette chooses, and no
-# theme file has to know these exist. A book that wants other colours overrides
-# the ten properties.
-def const ADMONITION_LIGHT as list of string init [
-    "--gr-adm-note: #1f6feb",
-    "--gr-adm-note-fill: rgba(31, 111, 235, 0.08)",
-    "--gr-adm-tip: #1a7f37",
-    "--gr-adm-tip-fill: rgba(26, 127, 55, 0.08)",
-    "--gr-adm-important: #8250df",
-    "--gr-adm-important-fill: rgba(130, 80, 223, 0.08)",
-    "--gr-adm-warning: #9a6700",
-    "--gr-adm-warning-fill: rgba(154, 103, 0, 0.09)",
-    "--gr-adm-caution: #cf222e",
-    "--gr-adm-caution-fill: rgba(207, 34, 46, 0.08)"
-];
-def const ADMONITION_DARK as list of string init [
-    "--gr-adm-note: #6cb0f8",
-    "--gr-adm-note-fill: rgba(108, 176, 248, 0.13)",
-    "--gr-adm-tip: #55d07f",
-    "--gr-adm-tip-fill: rgba(85, 208, 127, 0.13)",
-    "--gr-adm-important: #b287f7",
-    "--gr-adm-important-fill: rgba(178, 135, 247, 0.13)",
-    "--gr-adm-warning: #e0aa3a",
-    "--gr-adm-warning-fill: rgba(224, 170, 58, 0.14)",
-    "--gr-adm-caution: #f77f7f",
-    "--gr-adm-caution-fill: rgba(247, 127, 127, 0.13)"
-];
+# The custom-property prefix: `--gr-bg`, `--gr-syn-keyword`, ...
+def const PREFIX as string init "gr";
 
 # The three widths that decide how a page is proportioned. Unlike the metrics
 # beside them they are not per-theme: a book chooses a theme for its colours and
@@ -348,44 +58,6 @@ def const SHELL_MAX as int init 1886;
 func widthVar(name as string, lo as int, vw as int, hi as int) {
     return "    --gr-" + $name + "-w: clamp(" + convert.toString($lo) + "px, " +
         convert.toString($vw) + "vw, " + convert.toString($hi) + "px);";
-}
-
-# varRows indents a list of `--gr-x: value` rows into a custom-property block.
-# Used for the two palettes that are not per-theme - the syntax colours and the
-# admonition colours - which arrive as rows rather than as a struct.
-func varRows(rows as list of string, indent as string) {
-    def out as list of string;
-    for (def row in $rows) {
-        $out[] = $indent + $row + ";";
-    }
-    return strings.join($out, "\n");
-}
-
-# vars renders one palette as the custom-property block that a mode selector
-# swaps in. Both modes define exactly the same property names, so nothing in the
-# layout sheet ever has to know which mode is active.
-func vars(p as Palette, indent as string) {
-    def rows as list of string init [
-        "--gr-bg: " + $p.bg,
-        "--gr-surface: " + $p.surface,
-        "--gr-surface-alt: " + $p.surfaceAlt,
-        "--gr-border: " + $p.border,
-        "--gr-text: " + $p.text,
-        "--gr-muted: " + $p.muted,
-        "--gr-heading: " + $p.heading,
-        "--gr-accent: " + $p.accent,
-        "--gr-accent-hover: " + $p.accentHover,
-        "--gr-on-accent: " + $p.onAccent,
-        "--gr-code-text: " + $p.codeText,
-        "--gr-code-bg: " + $p.codeBg,
-        "--gr-selection: " + $p.selection,
-        "--gr-shadow: " + $p.shadow
-    ];
-    def out as list of string;
-    for (def row in $rows) {
-        $out[] = $indent + $row + ";";
-    }
-    return strings.join($out, "\n");
 }
 
 # The layout sheet: every rule the site needs, reading colour only through the
@@ -1226,53 +898,59 @@ a:hover { color: var(--gr-accent-hover); }
 }
 ';
 
+# scheme is one mode's rows: the palette, the code colours, the admonitions.
+func scheme(r as model.Resolved, dark as bool) {
+    def rows as list of string init css.paletteRows($r.light, PREFIX);
+    def syntax as list of string init css.syntaxRows($r.syntaxLight, PREFIX);
+    if ($dark) {
+        $rows = css.paletteRows($r.dark, PREFIX);
+        $syntax = css.syntaxRows($r.syntaxDark, PREFIX);
+    }
+    for (def row in $syntax) {
+        $rows[] = $row;
+    }
+    for (def row in css.admonitionRows($dark, PREFIX)) {
+        $rows[] = $row;
+    }
+    return $rows;
+}
+
 /**
- * Render a theme as a complete stylesheet: the shared metrics, the light palette
- * on `:root`, the dark palette under both the `prefers-color-scheme` media query
+ * Render a theme as a complete stylesheet: the metrics, the light palette on
+ * `:root`, the dark palette under both the `prefers-color-scheme` media query
  * and an explicit `data-theme` attribute (so the in-page selector can override
  * the system preference in either direction), and the layout rules.
- * @param t {Theme} the theme
+ * @param r {model.Resolved} the theme, resolved for the `web` layer
  * @return {string} the stylesheet source
  */
-export func stylesheet(t as Theme) {
+export func render(r as model.Resolved) as string {
+    def light as list of string init scheme($r, false);
+    def dark as list of string init scheme($r, true);
     def out as list of string;
-    $out[] = "/* grimoire theme: " + $t.label + " (" + $t.name + ") */";
+    $out[] = "/* grimoire theme: " + $r.label + " (" + $r.name + ") */";
     $out[] = ':root {';
-    $out[] = "    --gr-font-body: " + $t.fontBody + ";";
-    $out[] = "    --gr-font-heading: " + $t.fontHeading + ";";
-    $out[] = "    --gr-font-mono: " + $t.fontMono + ";";
-    $out[] = "    --gr-radius: " + convert.toString($t.radius) + "px;";
-    $out[] = "    --gr-content-w: " + convert.toString($t.contentWidth) + "px;";
+    $out[] = css.block(css.metricRows($r, PREFIX), "    ");
     $out[] = widthVar("sidebar", SIDEBAR_MIN, SIDEBAR_VW, SIDEBAR_MAX);
     $out[] = widthVar("toc", TOC_MIN, TOC_VW, TOC_MAX);
     $out[] = "    --gr-topbar-h: 54px;";
     $out[] = "    --gr-shell-w: " + convert.toString(SHELL_MAX) + "px;";
-    $out[] = vars($t.light, "    ");
-    $out[] = varRows(SYNTAX_LIGHT, "    ");
-    $out[] = varRows(ADMONITION_LIGHT, "    ");
+    $out[] = css.block($light, "    ");
     $out[] = '}';
     $out[] = "";
-    # The system-dark block carries the palettes that are not per-theme as well
-    # as the theme's own. A reader whose system is dark and who never touches the
-    # selector - which is most of them - sees this block and no other.
+    # The system-dark block is the one most readers see: a reader whose system
+    # is dark and who never touches the selector gets this block and no other.
     $out[] = '@media (prefers-color-scheme: dark) {';
     $out[] = '    :root:not([data-theme="light"]) {';
-    $out[] = vars($t.dark, "        ");
-    $out[] = varRows(SYNTAX_DARK, "        ");
-    $out[] = varRows(ADMONITION_DARK, "        ");
+    $out[] = css.block($dark, "        ");
     $out[] = '    }';
     $out[] = '}';
     $out[] = "";
     $out[] = ':root[data-theme="dark"] {';
-    $out[] = vars($t.dark, "    ");
-    $out[] = varRows(SYNTAX_DARK, "    ");
-    $out[] = varRows(ADMONITION_DARK, "    ");
+    $out[] = css.block($dark, "    ");
     $out[] = '}';
     $out[] = "";
     $out[] = ':root[data-theme="light"] {';
-    $out[] = vars($t.light, "    ");
-    $out[] = varRows(SYNTAX_LIGHT, "    ");
-    $out[] = varRows(ADMONITION_LIGHT, "    ");
+    $out[] = css.block($light, "    ");
     $out[] = '}';
     $out[] = LAYOUT_CSS;
     return strings.join($out, "\n");

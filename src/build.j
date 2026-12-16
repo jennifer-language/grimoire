@@ -34,7 +34,7 @@ import "./summary.j" as summary;
 import "./content.j" as content;
 import "./layout.j" as layout;
 import "./theme.j" as theme;
-import "./themefile.j" as themefile;
+import "@jennifer/themes/themefile.j" as themefile;
 import "./agents.j" as agents;
 import "./plugin.j" as plugin;
 import "./assets.j" as assets;
@@ -1531,7 +1531,7 @@ export func run(c as config.Config) {
     $records = $gathered.records;
     note($c, "  assets  stylesheet, runtime" + searchNote($c));
     $written = $written +
-        writeFile(path.join($c.outDir, "assets/grimoire.css"), theme.stylesheet($c.theme));
+        writeFile(path.join($c.outDir, "assets/grimoire.css"), theme.stylesheetFor($c.theme));
     $written = $written + copyThemeFiles($c);
     $written = $written + writeFile(path.join($c.outDir, "assets/grimoire.js"), assets.runtime());
     if ($c.search) {

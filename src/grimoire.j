@@ -36,7 +36,6 @@ import "./summary.j" as summary;
 import "./build.j" as build;
 import "./plugin.j" as plugin;
 import "./theme.j" as theme;
-import "./themefile.j" as themefile;
 import "./locale.j" as locale;
 import "./serve.j" as serve;
 import "./watch.j" as watch;
@@ -244,7 +243,7 @@ func configure(r as args.Result, appDir as string) {
     # A theme file named in grimoire.toml is relative to that file, so a book
     # builds the same from any directory; one named on the command line is
     # relative to where the command runs, as any path argument is.
-    if (themefile.isFile($c.theme) and not path.isAbs($c.theme) and $c.configFile != "") {
+    if (theme.isFile($c.theme) and not path.isAbs($c.theme) and $c.configFile != "") {
         $c.theme = path.join(path.dir($c.configFile), $c.theme);
     }
     if (args.has($r, "theme")) {
@@ -341,7 +340,7 @@ func configure(r as args.Result, appDir as string) {
 # and the problem, and a name that is no shipped theme is refused rather than
 # drawn as another.
 func checkTheme(c as config.Config) {
-    if (themefile.isFile($c.theme)) {
+    if (theme.isFile($c.theme)) {
         theme.resolve($c.theme);
         return;
     }
@@ -513,6 +512,7 @@ func runThemes() {
     io.printf("\nEvery theme ships both a light and a dark palette; readers pick with the\n");
     io.printf("selector in the top bar, which defaults to following the system setting.\n");
     io.printf("\nA book can use its own theme instead: set html.theme to a .toml theme file.\n");
+    io.printf("Every theme, with screenshots and its contrast: %s\n", theme.SITE);
     return 0;
 }
 
@@ -540,7 +540,7 @@ out = "site"
 clean = false
 
 [html]
-# Any of the eleven built-in themes (`grimoire themes` lists them), or a
+# Any of the built-in themes (`grimoire themes` lists them), or a
 # theme file of your own: theme = "theme/house.toml".
 theme = "grimoire"
 # The colour mode a first-time reader gets: auto, light, or dark.

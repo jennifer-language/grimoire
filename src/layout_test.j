@@ -12,7 +12,7 @@
  * directions.
  *
  * The nine navigation-column arrangements get their own group. `layout.j` writes
- * the two data attributes and `palette.j` writes the selectors that read them -
+ * the two data attributes and `stylesheet.j` writes the selectors that read them -
  * neither file is wrong on its own, so the attribute names are pinned on both
  * sides.
  * @module layout_test
@@ -550,7 +550,7 @@ func testHighlightSettingsTravelOnlyWhenUsed() {
 
 # --- the nine column arrangements ------------------------------------
 
-# The attributes the stylesheet keys on. `layout.j` writes them and `palette.j`
+# The attributes the stylesheet keys on. `layout.j` writes them and `stylesheet.j`
 # reads them, so both files pin the names.
 func testTheShellCarriesBothPositions() {
     for (def nav in ["left", "right", "off"]) {

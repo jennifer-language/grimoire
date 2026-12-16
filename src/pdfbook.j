@@ -35,7 +35,8 @@ import "doctree.j" as doctree;
 import "pdf.j" as pdf;
 import "./config.j" as config;
 import "./locale.j" as locale;
-import "./palette.j" as palette;
+import "@jennifer/themes/colour.j" as colour;
+import "@jennifer/themes/model.j" as model;
 import "./theme.j" as theme;
 import "./summary.j" as summary;
 import "./util.j" as util;
@@ -881,14 +882,14 @@ def const PDF_CREDIT as string init "Made with Grimoire - " + GRIMOIRE_URL;
 
 # fillOf turns a palette colour into a layout fill.
 func fillOf(hex as string) {
-    def c as palette.Rgb init palette.parseHex($hex);
+    def c as colour.Rgb init colour.parse($hex);
     return doctree.rgb($c.r, $c.g, $c.b);
 }
 
 # tintOf turns a palette colour into a fill mixed toward white, for a bar that
 # has to sit behind black text.
 func tintOf(hex as string, percent as int) {
-    def c as palette.Rgb init palette.tint(palette.parseHex($hex), $percent);
+    def c as colour.Rgb init colour.tint(colour.parse($hex), $percent);
     return doctree.rgb($c.r, $c.g, $c.b);
 }
 
@@ -923,7 +924,7 @@ func options(c as config.Config) {
     $opts.margin = 48;
     $opts.bodySize = 10;
     $opts.tablePad = 3;
-    def light as palette.Palette init theme.resolve($c.theme).theme.light;
+    def light as model.Palette init theme.paper($c.theme).light;
     $opts.tableHeaderFill = fillOf($light.surfaceAlt);
     $opts.headingStyles = [
         doctree.headingStyle(tintOf($light.accent, 22)),
@@ -1060,7 +1061,7 @@ func footer(c as config.Config, doc as pdf.Document) {
     $label.right = $right;
     $label.size = 8;
     $label.margin = FOOTER_MARGIN;
-    def muted as palette.Rgb init palette.parseHex(theme.resolve($c.theme).theme.light.muted);
+    def muted as colour.Rgb init colour.parse(theme.paper($c.theme).light.muted);
     $label.red = $muted.r;
     $label.green = $muted.g;
     $label.blue = $muted.b;
