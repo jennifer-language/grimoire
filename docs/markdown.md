@@ -176,7 +176,7 @@ markup in it is shown rather than rendered.
 **Colours** are five hues shared by every theme - blue, green, purple, amber,
 red - as a low-alpha wash behind the panel, with the same hue on the left rule
 and the label. Redefine the ten `--gr-adm-*` custom properties to change them;
-[Themes](themes.md#how-a-theme-is-built) says where.
+A theme file's [stylesheet](themes.md#custom-themes) is the place.
 
 **In print** the label is set bold at the head of the quotation, which wears the
 theme's blockquote tint and rule. Labels are transliterated with everything

@@ -2,15 +2,17 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
 #
-# Regenerate the theme gallery images in docs/screenshots/.
+# Regenerate the screenshot in docs/screenshots/: the default theme, which the
+# README and the themes chapter show. The screenshots of every theme are the
+# themes site's (https://jennifer-language.github.io/shared-themes/).
 #
 # One page of the book is captured per theme, once in light mode and once
 # in dark, and the pair is composited side by side. The site is built **once**:
 # the HTML is identical for every theme, only assets/grimoire.css differs, so the
 # loop swaps the stylesheet rather than rebuilding once per theme.
 #
-#   scripts/screenshots.sh              # all themes
-#   scripts/screenshots.sh nordic ivy   # just these
+#   scripts/screenshots.sh              # the default theme
+#   scripts/screenshots.sh nordic ivy   # these instead
 #
 # Requires: chromium (or CHROMIUM=...), ImageMagick, and a Jennifer interpreter.
 
@@ -45,11 +47,7 @@ for tool in "$CHROMIUM" "$MAGICK" "$JENNIFER"; do
     }
 done
 
-themes=$*
-if [ -z "$themes" ]; then
-    # Ask Grimoire itself rather than hardcoding a list that would drift.
-    themes=$(bin/grimoire themes | sed -n 's/^  \([a-z][a-z0-9-]*\) - .*/\1/p')
-fi
+themes=${*:-grimoire}
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

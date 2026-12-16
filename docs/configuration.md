@@ -233,7 +233,7 @@ and a reader who reloaded at the wrong moment would get a 404 rather than a page
 
 | Key | Type | Default | Meaning |
 | --- | ---- | ------- | ------- |
-| `theme` | string | `"grimoire"` | one of the [eleven themes](themes.md), where an unknown name is an error; or a path ending in `.toml` to a [theme file](themes.md#custom-themes), relative to `grimoire.toml` |
+| `theme` | string | `"grimoire"` | one of the [twenty-eight themes](themes.md), where an unknown name is an error; or a path ending in `.toml` to a [theme file](themes.md#custom-themes), relative to `grimoire.toml` |
 | `mode` | string | `"auto"` | the colour mode a first-time reader gets: `auto`, `light`, `dark` |
 | `uiLanguage` | string | from `book.language` | the language Grimoire's own words are printed in, when it differs from the book's |
 | `rawHtml` | bool | `true` | emit a hand-written HTML block from the Markdown as written; `false` escapes it. [MathML](plugins.md#mathml) is drawn either way |

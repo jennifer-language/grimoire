@@ -1,9 +1,17 @@
 # Themes
 
-Eleven themes ship with Grimoire. Every one defines a **light and a dark palette** -
-that is not optional in the theme model, so no theme can render a broken dark
-mode - plus a type stack, a corner radius, and the measure of the text column.
-A book can also bring its own as a TOML file: see [Custom themes](#custom-themes).
+Grimoire takes its themes from `@jennifer/themes`, the deck it shares with
+cantrip and lore, so a theme looks the same in a book, a talk and a wiki.
+Twenty-eight ship. Every one defines a **light and a dark palette** - that is not
+optional in the theme model, so no theme can render a broken dark mode - plus
+code colours for each, the fonts, a corner radius, and the measure of the text
+column. A book can also bring its own as a TOML file: see
+[Custom themes](#custom-themes).
+
+**[The themes site](https://jennifer-language.github.io/shared-themes/)** shows
+every theme: both palettes, the code colours, the type, how it measures against
+WCAG 2.2, and screenshots of this manual and of a cantrip talk in it. It is the
+gallery; this page is about using one.
 
 ```sh
 grimoire themes                  # the list, with one line each
@@ -16,149 +24,62 @@ theme = "nordic"
 mode = "auto"     # what a first-time reader gets: auto | light | dark
 ```
 
-Each screenshot below is the same page of this manual - the command reference,
-light on the left and dark on the right - captured at 1440px wide, where the
-three-column layout is showing. Regenerate them all with [`scripts/screenshots.sh`](#regenerating-the-gallery).
-
-## The gallery
-
-Alphabetically. `grimoire` is the default; the rest are equals.
-
-### carbon
-
-Graphite and teal, designed dark-first: the dark palette came first and the
-light one is its inverse rather than the other way round. Built for long
-technical reference.
-
-![carbon](screenshots/carbon.png)
-
-### ember
-
-High-contrast neutral with an orange accent, near-square corners, and the widest
-measure at 860px - the most screen-native of the set.
-
-![ember](screenshots/ember.png)
-
-### grimoire
-
-Warm parchment and ink with a rust accent, and the only theme with serif
-headings over a sans body. The default.
+`grimoire` is the default: warm parchment and ink with a rust accent, and serif
+headings over a sans body.
 
 ![grimoire](screenshots/grimoire.png)
 
-### ivy
+## The layers
 
-Cream paper and forest green, with a **serif body** and a narrow 700px measure.
-The one to pick when the book is mostly prose.
+A theme names its colours and its fonts once, and each kind of output draws it
+as that output needs. Grimoire uses two of the deck's layers:
 
-![ivy](screenshots/ivy.png)
+- **web**, for the site: the fonts are the system stacks a browser has, each
+  ending in a generic family.
+- **print**, for the PDF: paper is white, so the **light** palette is used in
+  either mode - the dark one would print as slabs of toner. Heading bars take
+  the accent mixed toward white, deepest at level one, and the table header
+  band the light `surfaceAlt`. So `terminal` prints with green heading bars and
+  `sepia` with brown ones, and the hierarchy still reads at a glance.
 
-### meridian
+Code colours are adjusted in every layer to keep the theme's contrast against
+its code background, WCAG AA (4.5:1) at least, so highlighted code stays
+readable on every theme.
 
-Deep navy ink on a white page, blue-tinted panels, a dark steel-blue accent, and
-a navy dark mode. The product-handbook register: sober, corporate, unfussy.
+## How the stylesheet is built
 
-![meridian](screenshots/meridian.png)
+`assets/grimoire.css` is the theme's values as custom properties (`--gr-bg`,
+`--gr-syn-keyword`, `--gr-adm-warning`, ...), for the light mode, for the dark
+mode under `prefers-color-scheme`, and again under `data-theme` for the in-page
+selector; then the layout rules, one constant sheet that only ever reads those
+properties. So a theme never restates a rule, it supplies values.
 
-### nordic
+The fourteen palette slots:
 
-The Nord palette - arctic blue-greys, a frost-blue accent, and a dark mode that
-is deliberately not black. Low glare and very even contrast, which suits reading
-for an hour more than it suits a screenshot.
+| Slot | What it paints |
+| ---- | -------------- |
+| `bg` | the page background |
+| `surface` | raised surfaces: sidebar, code blocks, cards |
+| `surfaceAlt` | hover and zebra-stripe fills |
+| `border` | hairline rules and outlines |
+| `text` | body text |
+| `muted` | secondary text: captions, breadcrumbs, metadata |
+| `heading` | heading text |
+| `accent` | links, the active chapter, focus rings |
+| `accentHover` | the accent under a pointer |
+| `onAccent` | text drawn on an accent fill |
+| `codeText` | code text |
+| `codeBg` | inline-code and code-block background |
+| `selection` | the text-selection highlight |
+| `shadow` | the shadow colour, including its alpha |
 
-![nordic](screenshots/nordic.png)
-
-### obsidian
-
-Cool slate with a violet accent, sans throughout. The dark mode is the one this
-theme is really about.
-
-![obsidian](screenshots/obsidian.png)
-
-### orchid
-
-Mauve-tinted paper with a violet-pink accent, a plum dark mode, and the roundest
-corners of the set. Friendly and light.
-
-![orchid](screenshots/orchid.png)
-
-### sepia
-
-Yellowed paper and deep coffee brown, full serif. The gentlest of the set on a
-bright screen, and the only one whose dark mode is dark *brown* - old leather
-rather than the near-black the others use.
-
-![sepia](screenshots/sepia.png)
-
-### sixtyfour
-
-A tribute to the 8-bit home computers of the early eighties. The dark mode is
-the screen they booted to - a `#4242e7` page in a `#a5a5ff` frame, with code
-blocks in the frame colour on a deeper blue - and the light mode is the same
-two colours inside out: a page tinted with the frame, inked in the screen blue.
-Body text keeps the hue but moves toward white, since the original light blue
-on that blue is under 3:1. Square corners, monospace headings.
-
-![sixtyfour](screenshots/sixtyfour.png)
-
-### terminal
-
-Monospace everywhere, phosphor green on near-black, corners almost square. A
-console in a browser.
-
-![terminal](screenshots/terminal.png)
-
-## At a glance
-
-| Theme | Body | Headings | Radius | Measure |
-| ----- | ---- | -------- | -----: | ------: |
-| `carbon` | sans | sans | 5px | 800px |
-| `ember` | sans | sans | 3px | 860px |
-| `grimoire` | sans | serif | 7px | 760px |
-| `ivy` | serif | serif | 4px | 700px |
-| `meridian` | sans | sans | 6px | 790px |
-| `nordic` | sans | sans | 6px | 780px |
-| `obsidian` | sans | sans | 6px | 780px |
-| `orchid` | sans | sans | 8px | 770px |
-| `sepia` | serif | serif | 5px | 700px |
-| `sixtyfour` | sans | mono | 0px | 800px |
-| `terminal` | mono | mono | 2px | 820px |
-
-## The PDF follows the theme
-
-The printable book is themed too. Heading bars and the table header band are
-drawn from the selected theme's **light** palette - paper is white, so the dark
-palette would print as slabs of toner - with heading bars taking the accent mixed
-toward white, deepest at level one. So `terminal` prints with green heading bars
-and `sepia` with brown ones, and the hierarchy still reads at a glance.
-
-## How a theme is built
-
-A theme is one file under `src/themes/`, and it is almost entirely a colour
-table. The layout rules live in a single constant stylesheet that only ever
-reads `var(--gr-*)` custom properties, so a theme never restates a rule - it
-supplies values.
-
-```jennifer
-export func theme() {
-    return palette.Theme{
-        name: "nordic",                       # the value for html.theme
-        label: "Nordic",
-        description: "Arctic blue-grey ...",  # the line `grimoire themes` prints
-        light: palette.palette(...),          # fourteen colours
-        dark: palette.palette(...),           # fourteen more
-        fontBody: palette.sans(),
-        fontHeading: palette.sans(),
-        fontMono: palette.mono(),
-        radius: 6,
-        contentWidth: 780
-    };
-}
-```
+The [admonitions](markdown.md#admonitions) are not per-theme: a warning is amber
+in every book or it is not a warning. Each fill is its hue at low alpha, so it
+composes with whatever the theme put behind it.
 
 `contentWidth` is the only width a theme sets. The two beside it - the book
 contents on one side, the page contents on the other - are not a matter of
-taste, so they are fixed in `palette.j` for every theme, and they **grow with
+taste, so they are Grimoire's, the same for every theme, and they **grow with
 the viewport**:
 
 | | narrow | wide |
@@ -174,71 +95,23 @@ changed - the old fixed widths are the floor - and above it the columns take
 their share of the room a large screen has going spare.
 
 The shell as a whole is still capped, at 1886px, which is both columns at their
-widest plus the roomiest measure any theme asks for. Uncapped, the two columns
-end up pinned to the far edges of a wide monitor with the text stranded in the
-middle, and a contents list is only useful beside the thing it lists.
-
-`palette.palette` is positional, taking the fourteen colours in the order the
-`Palette` struct declares them, which keeps a theme file readable as a table:
-
-| # | Field | What it paints |
-| -: | ----- | -------------- |
-| 1 | `bg` | the page background |
-| 2 | `surface` | raised surfaces: sidebar, code blocks, cards |
-| 3 | `surfaceAlt` | hover and zebra-stripe fills |
-| 4 | `border` | hairline rules and outlines |
-| 5 | `text` | body text |
-| 6 | `muted` | secondary text: captions, breadcrumbs, metadata |
-| 7 | `heading` | heading text |
-| 8 | `accent` | links, the active chapter, focus rings |
-| 9 | `accentHover` | the accent under a pointer |
-| 10 | `onAccent` | text drawn on an accent fill |
-| 11 | `codeText` | code text |
-| 12 | `codeBg` | inline-code and code-block background |
-| 13 | `selection` | the text-selection highlight |
-| 14 | `shadow` | the shadow colour, including its alpha |
-
-Any CSS colour notation works; the shipped themes use hex for opaque colours and
-`rgba()` for `selection` and `shadow`.
-
-Two sets of colours sit outside a theme's palette, for the same reason the two
-side columns do:
-
-| | |
-| - | - |
-| `--gr-syn-*` | the code tokens: one pair tuned to read on both a warm parchment and a cool slate, which beats a hand-tuned set per theme and is one place to fix |
-| `--gr-adm-*` | the [admonitions](markdown.md#admonitions): a warning is amber in every book or it is not a warning. Each fill is its hue at low alpha, so it composes with whatever the theme put behind it |
-
-A theme does not have to know either exists. To use different values, redefine
-the properties in a `<style>` block in `html.footer`, which is emitted verbatim
-and lands after the theme's stylesheet. Match the selectors the sheet uses: the
-dark values sit under `:root[data-theme="dark"]` and inside a
-`prefers-color-scheme` block, both of which outrank a bare `:root`, so an
-override written only for `:root` applies in light mode alone.
-
-Three font helpers - `palette.sans()`, `palette.serif()`, `palette.mono()` -
-return stacks that each end in a generic family, so a machine with none of the
-named faces still renders the intended shape. A theme is free to pass its own
-stack string instead.
+widest plus the roomiest measure any theme asks for (860px). Uncapped, the two
+columns end up pinned to the far edges of a wide monitor with the text stranded
+in the middle, and a contents list is only useful beside the thing it lists.
 
 ### Adding one
 
-1. Copy an existing file in `src/themes/` and fill in the two palettes.
-2. `import` it in `src/theme.j` and add `yours.theme()` to `all()`.
-
-That is the whole registration. `grimoire themes`, the `--theme` flag, the
-config validation, and the PDF colours all read from `all()`, so nothing else
-needs to hear about it.
-
-```sh
-jennifer fmt --write src/themes/yours.j
-bin/grimoire build --theme yours
-```
+A new theme goes into the deck, in the
+[shared-themes repository](https://github.com/jennifer-language/shared-themes),
+and reaches Grimoire when its `camcorder.lock` moves to a release that has it.
+Nothing in Grimoire names a theme: `grimoire themes`, the `--theme` flag, the
+configuration check and the PDF colours all read the deck. For one book, a theme
+file is the shorter road.
 
 ## Custom themes
 
-A book does not need a theme compiled into Grimoire to have its own look. Point
-`html.theme` at a theme file instead of a name:
+A book does not need a shipped theme to have its own look. Point `html.theme` at
+a theme file instead of a name:
 
 ```toml
 [html]
@@ -246,7 +119,9 @@ theme = "theme/house.toml"   # relative to grimoire.toml
 ```
 
 A theme file gives what a shipped theme gives, in TOML, and **extends** a
-shipped theme for everything it leaves out, so it states only what differs:
+shipped theme for everything it leaves out, so it states only what differs. Each
+theme page on the themes site has a *Start a house theme from it* link: the
+theme as a file, every value written out, to change and cut down.
 
 ```toml
 name = "house"                # defaults to the file's name
@@ -256,12 +131,11 @@ extends = "carbon"            # the shipped theme to start from; default "grimoi
 radius = 4                    # corner radius, 0-64
 contentWidth = 800            # the measure, 480-1600
 stylesheet = "house.css"      # optional, appended after the generated stylesheet
-files = ["fonts/house-sans.woff2"]   # copied into the site's assets/
 
 [fonts]
 body = '"House Sans", Arial, sans-serif'
-heading = '"House Sans", Arial, sans-serif'
-mono = '"House Mono", Menlo, monospace'
+heading = "serif"             # a role (sans, serif, mono): the layer's own stack
+mono = "mono"
 
 [light]
 accent = "#c2410c"
@@ -270,26 +144,44 @@ accentHover = "#9a3412"
 [dark]
 bg = "#0c100e"
 accent = "#f4772f"
+
+[syntax.dark]                 # code colours: comment, keyword, type, literal,
+keyword = "#f4772f"           # string, number, variable, symbol, builtin, title
+
+[[font]]                      # a self-hosted face, copied into assets/
+family = "House Sans"
+file = "fonts/house-sans.woff2"
+weight = "100 900"
 ```
 
-`[light]` and `[dark]` take any of the fourteen slots in the table above, by
-name. A colour is hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or `rgb()` /
-`rgba()` / `hsl()` / `hsla()`. The six light slots the printed book draws with
-(`surface`, `surfaceAlt`, `border`, `muted`, `accent`, `codeBg`) must be
-`#rrggbb`, because that is the form the PDF writer reads.
+`[light]` and `[dark]` take any of the fourteen slots above, by name. A colour is
+hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or `rgb()` / `rgba()` / `hsl()` /
+`hsla()`; a code colour is `#rgb` or `#rrggbb`, because it is measured for
+contrast. The six light slots the printed book draws with (`surface`,
+`surfaceAlt`, `border`, `muted`, `accent`, `codeBg`) must be `#rrggbb`, because
+that is the form the PDF writer reads; `[print.light]` sets them for the book
+alone, keeping a different screen value.
 
-**`stylesheet`** is for what a palette does not cover: `@font-face` rules for
-self-hosted fonts, the code colours (`--gr-syn-*`) and the admonition colours
-(`--gr-adm-*`), or any rule of your own. It is appended to
-`assets/grimoire.css`, after the theme's own rules, so it wins; match the
-selectors the generated sheet uses for dark mode, as described above. The
-**`files`** it needs, web fonts typically, are copied into `assets/` at the same
-relative paths, so `url("fonts/house-sans.woff2")` in the stylesheet finds them.
-Both are paths inside the theme file's directory. Every page preloads the
-`.woff2` and `.woff` files among them, so the browser fetches the fonts with the
-HTML rather than after the stylesheet; pair that with `font-display: optional`
-in the `@font-face` rules and the text never jumps from a fallback face to the
-web font while a page is shown.
+**`[[font]]`** names a self-hosted face: Grimoire writes its `@font-face` rule
+(with `font-display: optional`) after the generated stylesheet and copies the
+file into `assets/` at the same relative path. Every page preloads the `.woff2`
+and `.woff` files among a theme's files, so the browser fetches the fonts with
+the HTML rather than after the stylesheet, and the text never jumps from a
+fallback face to the web font while a page is shown.
+
+**`stylesheet`** is for what the values do not cover: any rule of your own, or
+the admonition colours (`--gr-adm-*`). It is appended to `assets/grimoire.css`
+after the theme's own rules and fonts, so it wins; match the selectors the
+generated sheet uses for dark mode, as described above. **`[web] stylesheet`**
+replaces it on the site. Other **`files`** it needs (images, say) are listed in
+`files` and copied into `assets/` the same way. All of these are paths inside
+the theme file's directory.
+
+The deck adds `[web]`, `[slides]` and `[print]` tables, each taking `light`,
+`dark`, `syntax` and `fonts` for that layer only; Grimoire reads `[web]` for the
+site and `[print]` for the PDF. The whole format, key by key, is on the themes
+site: [the theme-file format](https://jennifer-language.github.io/shared-themes/format.html)
+and [writing a house theme](https://jennifer-language.github.io/shared-themes/guide.html).
 
 Unlike `grimoire.toml`, a theme file is **strict**. A configuration typo falls
 back to a default, but a theme file is something the book asked for by name,
@@ -301,26 +193,26 @@ them may contain `{`, `}`, `;`, `<` or `>`.
 A theme given on the command line (`--theme house.toml`) is relative to where
 the command runs, as any path argument is.
 
-## Regenerating the gallery
+## Regenerating the screenshot
 
-`scripts/screenshots.sh` rebuilds every image in `docs/screenshots/`:
+`scripts/screenshots.sh` rebuilds the image above, `docs/screenshots/grimoire.png`;
+the screenshots of every theme are the themes site's.
 
 ```sh
-scripts/screenshots.sh              # all of them
-scripts/screenshots.sh nordic ivy   # just these
+scripts/screenshots.sh              # the default theme
+scripts/screenshots.sh nordic       # another, into docs/screenshots/nordic.png
 ```
 
 It needs `chromium`, ImageMagick, and a Jennifer interpreter on `PATH`
-(override with `CHROMIUM`, `MAGICK`, `JENNIFER`). The book is built
-**once**, because the HTML is identical for every theme - only
-`assets/grimoire.css` differs, so the loop swaps the stylesheet with
-`scripts/theme-css.j` rather than running a build per theme. Each theme is then
-captured twice, with the colour mode pinned in `localStorage` before the first
-paint, and the pair is composited side by side.
+(override with `CHROMIUM`, `MAGICK`, `JENNIFER`). The book is built **once**,
+and the theme is swapped by rewriting `assets/grimoire.css` with
+`scripts/theme-css.j`. Each theme is captured twice, with the colour mode pinned
+in `localStorage` before the first paint, and the pair is composited side by
+side.
 
 `PAGE`, `SRC`, `OUT`, and the four size variables at the top of the script
-override the defaults, so pointing the gallery at a different page or a
-different book is a variable, not an edit:
+override the defaults, so pointing it at a different page or a different book
+is a variable, not an edit:
 
 ```sh
 PAGE=index.html SRC=docs OUT=/tmp/shots scripts/screenshots.sh grimoire

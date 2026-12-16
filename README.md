@@ -35,7 +35,8 @@ anywhere unless you opt in.
 The words Grimoire adds around your text - "Search", "On this page", the
 colour-mode buttons - follow the book's `language`, in English and ten more.
 
-Eleven themes ship, each with a light and a dark palette:
+Twenty-eight themes ship, each with a light and a dark palette, shared with cantrip
+and lore and shown on [the themes site](https://jennifer-language.github.io/shared-themes/):
 
 ![grimoire](docs/screenshots/grimoire.png)
 
@@ -51,7 +52,7 @@ Everything lives in [`docs/`](docs/index.md), which Grimoire builds with itself:
 | [Configuration](docs/configuration.md) | `grimoire.toml`, key by key |
 | [Markdown](docs/markdown.md) | CommonMark and the extensions Grimoire reads |
 | [Plugins](docs/plugins.md) | the plugins that ship, and writing one |
-| [Themes](docs/themes.md) | the eleven themes, with screenshots, and how to write one |
+| [Themes](docs/themes.md) | choosing one of the twenty-eight, and writing your own |
 | [Publishing on GitHub Pages](docs/github-pages.md) | the shared workflow that publishes a book from its latest release |
 | [Internals](docs/internals.md) | the source layout, and what Grimoire does to the Markdown |
 

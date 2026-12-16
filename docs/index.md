@@ -80,7 +80,8 @@ default, and a `logo` or `favicon` given as a URL.
   twenty-odd words Grimoire adds around your text - "Search", "On this page",
   "Previous" - follow the book's `language`, with English wherever no
   translation exists yet.
-- **[Eleven themes](themes.md)**, each with a light and a dark palette.
+- **[Twenty-eight themes](themes.md)**, each with a light and a dark palette,
+  shared with cantrip and lore.
 - **A mandatory dark mode.** Every theme ships both palettes; the selector in
   the top bar offers light, dark, and follow-the-system, and the choice is
   stamped on the document before the first paint, so there is no white flash on
@@ -115,7 +116,7 @@ default, and a `logo` or `favicon` given as a URL.
 | [Configuration](configuration.md) | `grimoire.toml`, key by key |
 | [Markdown](markdown.md) | what Grimoire reads on top of CommonMark |
 | [Plugins](plugins.md) | running a module or a program over the book, and writing one |
-| [Themes](themes.md) | the eleven themes, with screenshots, and how to write one |
+| [Themes](themes.md) | choosing one of the twenty-eight, and writing your own |
 | [Publishing on GitHub Pages](github-pages.md) | the shared workflow that publishes a book from its latest release |
 | [Internals](internals.md) | the source layout, and what Grimoire does to the Markdown |
 

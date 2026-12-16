@@ -34,13 +34,14 @@ jvc app install https://github.com/jennifer-language/grimoire
 ```
 
 ```
-installed grimoire 0.8.0
+installed grimoire 0.9.0
   from:    https://github.com/jennifer-language/grimoire
   app:     /home/you/.local/share/jvc/apps/grimoire (209 file(s))
   command: /home/you/.local/bin/grimoire
 ```
 
-jvc installs the newest release tag, unpacked whole into its app store, with the command a symlink to `bin/grimoire` inside it. The
+jvc installs the newest release tag, unpacked whole into its app store, with the command a symlink to `bin/grimoire` inside it, and
+vendors the one deck Grimoire depends on, its themes, beside it. The
 twelve shipped plugins come along in `plugins/`, where Grimoire finds them, so a
 book that names one needs nothing else. jvc needs `git` on `PATH`, and the
 command runs on the default `jennifer` binary, which its shebang names.
@@ -64,19 +65,27 @@ files records it, so a fresh clone of that book needs the same command again.
 ```sh
 git clone https://github.com/jennifer-language/grimoire
 cd grimoire
+scripts/vendor.sh           # once: the themes, into vendor/
 bin/grimoire build          # builds this documentation, which is the repository's own book
 ```
 
 That is the whole install, at the tip of the default branch rather than a
-release - the way to run unreleased code, or to work on Grimoire itself. The
+release - the way to run unreleased code, or to work on Grimoire itself.
+`scripts/vendor.sh` fetches the themes, which Grimoire shares with cantrip and
+lore as the deck `@jennifer/themes`: git does not carry them, so they go into
+`vendor/` at the commit `camcorder.lock` pins. It uses `jvc install` when jvc is
+installed, and otherwise runs jvc from a clone of its release, which needs only
+`git` and the interpreter. Run it again after a pull that changes
+`camcorder.lock`. The
 repository is its own worked example: its
 `grimoire.toml` builds `docs/` into `site/`, so a fresh clone has something to
 build before you have written anything.
 
 ### On your `PATH`
 
-The launcher resolves its imports relative to itself, and it resolves through a
-symlink first, so it runs from any working directory under any name:
+The launcher resolves its imports relative to itself, `vendor/` included, and it
+resolves through a symlink first, so it runs from any working directory under
+any name:
 
 ```sh
 ln -s "$PWD/bin/grimoire" ~/.local/bin/grimoire
@@ -117,13 +126,13 @@ on.
 both together lets apt check the dependency between them:
 
 ```sh
-sudo apt install ./jennifer_0.30.0_amd64.deb ./grimoire_0.8.0_all.deb
+sudo apt install ./jennifer_0.30.0_amd64.deb ./grimoire_0.9.0_all.deb
 ```
 
 **Arch Linux.** The package, or the published `PKGBUILD` to build it yourself:
 
 ```sh
-sudo pacman -U grimoire-0.8.0-1-any.pkg.tar.zst
+sudo pacman -U grimoire-0.9.0-1-any.pkg.tar.zst
 ```
 
 The Arch package depends on `jennifer` without a version, because the
@@ -134,15 +143,17 @@ that covers both.
 
 Both packages put the program in `/usr/share/grimoire` with a symlink at
 `/usr/bin/grimoire`, which is the same arrangement as the `ln -s` above and for
-the same reason - the launcher looks for `src/` beside its own resolved path. The
+the same reason - the launcher looks for `src/` and `vendor/` beside its own
+resolved path. The
 plugins that ship with Grimoire are installed beside it, in
 `/usr/share/grimoire/plugins`, where a book finds them by name.
 
-**Anywhere else.** The tarball is the same tree, without the packaging:
+**Anywhere else.** The tarball is the same tree, without the packaging, and like
+the packages it carries `vendor/`, so nothing is fetched:
 
 ```sh
-tar xzf grimoire-0.8.0.tar.gz
-ln -s "$PWD/grimoire-0.8.0/bin/grimoire" ~/.local/bin/grimoire
+tar xzf grimoire-0.9.0.tar.gz
+ln -s "$PWD/grimoire-0.9.0/bin/grimoire" ~/.local/bin/grimoire
 ```
 
 It is reproducible - rebuilding a release tag yields the same bytes - so the
@@ -186,7 +197,7 @@ want a shell in there instead.
 | Tag | What it is |
 | --- | ---------- |
 | `latest` | the newest release - what the commands above pull |
-| `0.8.0` | one release, unchanging |
+| `0.9.0` | one release, unchanging |
 | `0.6` | the newest release of that line |
 | `dev` | the tip of the default branch, unreleased; `main` is the same image |
 
@@ -277,7 +288,8 @@ USER jennifer
 ### A checkout, with no image build
 
 The interpreter image plus a bind mount runs the checkout directly, which is the
-fastest way to test a change to Grimoire without building anything. Name the
+fastest way to test a change to Grimoire without building anything. The
+checkout needs its `vendor/` first (`scripts/vendor.sh`, above). Name the
 release, `:0.30.0`, rather than leaving the tag off, so the interpreter changes
 only when you say so. Not the `:static` variant: it is distroless, with
 no `/usr/bin/env` to start a plugin with.

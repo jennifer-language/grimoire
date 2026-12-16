@@ -3,7 +3,9 @@
 ## Source layout
 
 ```
-deck.toml           the deck manifest: name, version, capabilities, engine floor
+deck.toml           the deck manifest: name, version, capabilities, engine floor, the themes deck
+camcorder.lock      the commit of @jennifer/themes every channel vendors
+vendor/             not in git: @jennifer/themes, from scripts/vendor.sh
 Dockerfile          Grimoire on top of the official Jennifer image
 grimoire.toml       the configuration that builds docs/ into site/
 bin/
@@ -16,9 +18,8 @@ src/
   content.j         Markdown -> HTML: anchors, link rewriting, code blocks
   highlight.j       the built-in, build-time Jennifer syntax highlighter
   layout.j          the page shell: top bar, sidebar, contents, pager, search
-  palette.j         the theme model and the stylesheet generator
-  theme.j           the theme registry
-  themes/*.j        the eleven shipped themes, each with its own _test.j
+  stylesheet.j      the stylesheet: a theme's properties, then the layout rules
+  theme.j           the themes from @jennifer/themes: default, theme files, layers
   locale.j          Grimoire's own words, in eleven languages
   keywords.j        the per-page keyword meta tag
   stopwords.j       the words that carry no subject, in nine languages
@@ -57,11 +58,11 @@ scripts/
   theme-css.j       write one theme's stylesheet to a path
   bench.sh          time a build, and the modules under it
   bench-md.j        the markdown / pdf modules on their own
-  themefile.j       a custom theme read from a TOML file
   build-deb.sh      the .deb release artifact
   build-tarball.sh  the tarball release artifact
   check-tracked.sh  every file the build needs is tracked by git
   ci-git-image.sh   the interpreter image with git, for CI jobs that need it
+  vendor.sh         @jennifer/themes into vendor/, as camcorder.lock pins it
 docs/               this documentation, and the book this repository builds
 ```
 
@@ -531,8 +532,8 @@ a layer of the reader's own, documented in
 Sources are formatted with `jennifer fmt` and clean under `jennifer lint`:
 
 ```sh
-jennifer fmt --write bin/grimoire src/*.j src/themes/*.j scripts/*.j
-jennifer lint bin/grimoire src/*.j src/themes/*.j scripts/*.j
+jennifer fmt --write bin/grimoire src/*.j scripts/*.j
+jennifer lint bin/grimoire src/*.j scripts/*.j
 ```
 
 ## Tests
