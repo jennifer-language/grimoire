@@ -39,6 +39,14 @@ chmod 755 "$STAGE"
 
 TREE="$STAGE/$NAME"
 
+# The vendored decks - the themes, at the commits camcorder.lock pins - which
+# the imports find in vendor/ beside src/. vendor/ is not in git, so the tree
+# has to be vendored first (scripts/vendor.sh); a tree with no lock needs none.
+if [ -f "$ROOT/camcorder.lock" ] && [ ! -d "$ROOT/vendor" ]; then
+    echo "$ROOT/vendor is missing: run scripts/vendor.sh there first" >&2
+    exit 1
+fi
+
 # `$1` relative to ROOT, into the same place under TREE, with mode `$2` -
 # every file under it except the test overlays, which nothing imports at run
 # time. Sorted, so the copy order is a property of the tree and not of the
@@ -54,13 +62,18 @@ copyTree() {
         done
 }
 
-# bin/, src/ and plugins/ stay siblings: the launcher looks one directory up
-# from its own resolved path for `src/`, and Grimoire finds the plugins it ships
-# in `plugins/` beside it before it looks on PATH.
+# bin/, src/, vendor/ and plugins/ stay siblings: the launcher looks one
+# directory up from its own resolved path for `src/`, the imports find
+# `vendor/` above the program, and Grimoire finds the plugins it ships in
+# `plugins/` beside it before it looks on PATH.
 install -Dm755 "$ROOT/bin/grimoire" "$TREE/bin/grimoire"
 copyTree src
 copyTree plugins
 install -Dm644 "$ROOT/deck.toml" "$TREE/deck.toml"
+if [ -f "$ROOT/camcorder.lock" ]; then
+    copyTree vendor
+    install -Dm644 "$ROOT/camcorder.lock" "$TREE/camcorder.lock"
+fi
 install -Dm644 "$ROOT/README.md" "$TREE/README.md"
 install -Dm644 "$ROOT/LICENSE.md" "$TREE/LICENSE.md"
 

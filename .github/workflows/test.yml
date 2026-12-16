@@ -62,6 +62,22 @@ jobs:
       - name: Pull the interpreter image
         run: docker pull "ghcr.io/jennifer-language/jennifer:${JENNIFER_TAG}"
 
+      # Two shipped plugins date a book from its git history, and their tests
+      # build real repositories - `grimoire-feed` and `grimoire-lastmod`. The
+      # official interpreter image carries no git, so the suite in it would test
+      # the image rather than the plugins: they skip their git half where there is
+      # no git, which should be a contributor's laptop and not this job. jvc
+      # needs git too, for the step after this one.
+      - name: An interpreter image with git
+        run: scripts/ci-git-image.sh jennifer-git:test "${JENNIFER_TAG}"
+
+      # The themes are a deck, @jennifer/themes, kept out of git: jvc puts it in
+      # vendor/ at the commit camcorder.lock pins. Lint and the tests import it.
+      - name: Vendor the decks
+        run: |
+          JENNIFER="docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/work jennifer-git:test" \
+            scripts/vendor.sh
+
       # `--check` names the unformatted files and exits non-zero without
       # rewriting one, which is what a pipeline wants: a formatting fix belongs
       # in the commit that needed it, not in a bot's.
@@ -69,14 +85,14 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/work" \
             "ghcr.io/jennifer-language/jennifer:${JENNIFER_TAG}" \
-            fmt --check bin/grimoire src/*.j src/themes/*.j scripts/*.j \
+            fmt --check bin/grimoire src/*.j scripts/*.j \
             plugins/*.j plugins/grimoire-*
 
       - name: Lint
         run: |
           docker run --rm -v "$PWD:/work" \
             "ghcr.io/jennifer-language/jennifer:${JENNIFER_TAG}" \
-            lint bin/grimoire src/*.j src/themes/*.j scripts/*.j \
+            lint bin/grimoire src/*.j scripts/*.j \
             plugins/*.j plugins/grimoire-*
 
       # Two checks, because the repository has two rules that used to be one
@@ -199,14 +215,6 @@ jobs:
 
           test -s packaging/OVERVIEW.md
 
-      # Two shipped plugins date a book from its git history, and their tests
-      # build real repositories - `grimoire-feed` and `grimoire-lastmod`. The
-      # official interpreter image carries no git, so the suite in it would test
-      # the image rather than the plugins: they skip their git half where there is
-      # no git, which should be a contributor's laptop and not this job.
-      - name: An interpreter image with git
-        run: scripts/ci-git-image.sh jennifer-git:test "${JENNIFER_TAG}"
-
       # `scripts/test.sh` splits JENNIFER on whitespace precisely so it can be a
       # whole command, which is what lets the loop run on the runner while every
       # test runs in the image.
@@ -233,9 +241,15 @@ jobs:
       - name: Pull the interpreter image
         run: docker pull "ghcr.io/jennifer-language/jennifer:${JENNIFER_TAG}"
 
-      # For the two examples that read `git log`; see the note in the unit job.
+      # For the two examples that read `git log`, and for jvc; see the notes in
+      # the unit job.
       - name: An interpreter image with git
         run: scripts/ci-git-image.sh jennifer-git:test "${JENNIFER_TAG}"
+
+      - name: Vendor the decks
+        run: |
+          JENNIFER="docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/work jennifer-git:test" \
+            scripts/vendor.sh
 
       # Twice, at two job counts, into two directories. Byte-identical output at
       # any `--jobs` is a promise Grimoire makes and an easy one to break by
@@ -507,14 +521,18 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "JENNIFER_SYSMODDIR=$RUNNER_TEMP/$stage/share/jennifer/modules" >> "$GITHUB_ENV"
 
+      # The themes deck, into vendor/; see the unit job.
+      - name: Vendor the decks
+        run: scripts/vendor.sh
+
       - name: Check formatting
         run: |
-          jennifer fmt --check bin/grimoire src/*.j src/themes/*.j scripts/*.j \
+          jennifer fmt --check bin/grimoire src/*.j scripts/*.j \
             plugins/*.j plugins/grimoire-*
 
       - name: Lint
         run: |
-          jennifer lint bin/grimoire src/*.j src/themes/*.j scripts/*.j \
+          jennifer lint bin/grimoire src/*.j scripts/*.j \
             plugins/*.j plugins/grimoire-*
 
       - name: Repository checks

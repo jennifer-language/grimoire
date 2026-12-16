@@ -57,6 +57,17 @@ jobs:
       # Grimoire is interpreted source, so the image is the same bytes on every
       # architecture - but the base image is multi-arch, and emulation is what
       # lets the arm64 variant be assembled and smoke-tested here.
+      # The themes are a deck, @jennifer/themes, kept out of git: jvc vendors
+      # it at the commit camcorder.lock pins, and the image copies vendor/.
+      # jvc runs in the interpreter image the Dockerfile builds on, with git.
+      - name: Vendor the decks
+        run: |
+          set -eu
+          tag="$(sed -n 's/^ARG JENNIFER_TAG=//p' Dockerfile)"
+          scripts/ci-git-image.sh jennifer-git:image "$tag"
+          JENNIFER="docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/work jennifer-git:image" \
+            scripts/vendor.sh
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 

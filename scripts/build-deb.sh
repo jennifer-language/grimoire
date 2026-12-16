@@ -80,18 +80,32 @@ if [ -z "$ENGINE_FLOOR" ]; then
     exit 1
 fi
 
+# The vendored decks - the themes, at the commits camcorder.lock pins - which
+# the imports find in vendor/ beside src/. vendor/ is not in git, so the tree
+# has to be vendored first (scripts/vendor.sh); a tree with no lock needs none.
+if [ -f "$ROOT/camcorder.lock" ] && [ ! -d "$ROOT/vendor" ]; then
+    echo "$ROOT/vendor is missing: run scripts/vendor.sh there first" >&2
+    exit 1
+fi
+
 # --- the payload ------------------------------------------------------------
 #
 # The runtime tree, exactly as the release tarball holds it, under /usr/share,
-# since all of it is architecture-independent text. bin/, src/ and plugins/
-# stay siblings: the launcher looks one directory up from its own resolved path
-# for `src/`, and Grimoire finds the plugins it ships beside it.
+# since all of it is architecture-independent text. bin/, src/, vendor/ and
+# plugins/ stay siblings: the launcher looks one directory up from its own
+# resolved path for `src/`, the imports find `vendor/` above the program, and
+# Grimoire finds the plugins it ships beside it.
 APP="$STAGE/usr/share/grimoire"
 install -Dm755 "$ROOT/bin/grimoire" "$APP/bin/grimoire"
 install -Dm644 "$ROOT/deck.toml" "$APP/deck.toml"
+dirs="src plugins"
+if [ -f "$ROOT/camcorder.lock" ]; then
+    install -Dm644 "$ROOT/camcorder.lock" "$APP/camcorder.lock"
+    dirs="src vendor plugins"
+fi
 
 # The test overlays are not shipped: nothing imports them at run time.
-for d in src plugins; do
+for d in $dirs; do
     (cd "$ROOT" && find "$d" -type f ! -name '*_test.j' | LC_ALL=C sort) |
         while read -r f; do
             case "$f" in

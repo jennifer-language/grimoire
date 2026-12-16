@@ -38,6 +38,9 @@ LABEL org.opencontainers.image.title="Grimoire" \
       org.opencontainers.image.licenses="LGPL-3.0-only"
 
 COPY src /opt/grimoire/src
+# The themes deck, which git does not carry: run `scripts/vendor.sh` before a
+# build by hand. The imports find vendor/ above the program, beside src/.
+COPY vendor /opt/grimoire/vendor
 COPY bin /opt/grimoire/bin
 # Beside the launcher, not on PATH: Grimoire looks in its own `plugins/`
 # directory first, and a `grimoire-include` in /usr/local/bin would make

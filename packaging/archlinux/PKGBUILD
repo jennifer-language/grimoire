@@ -14,8 +14,8 @@
 # it, and a prerelease must sort below its release. The release pipeline
 # stamps both lines from the tag.
 pkgname=grimoire
-_tag=0.8.0
-pkgver=0.8.0
+_tag=0.9.0
+pkgver=0.9.0
 pkgrel=1
 pkgdesc='Build a documentation website, and a printable PDF, from a directory of Markdown files'
 arch=('any')
@@ -49,7 +49,7 @@ check() {
 
 	# Catches the case this package is most likely to get wrong: an interpreter
 	# too old to parse the sources it has just been paired with.
-	jennifer lint bin/grimoire src/*.j src/themes/*.j plugins/*
+	jennifer lint bin/grimoire src/*.j plugins/*
 
 	# A real build, PDF included, of a book written on the spot: the tarball
 	# carries the manual's Markdown but not its images. Nothing is fetched, so
@@ -76,7 +76,9 @@ package() {
 	# into it. Do not flatten this into /usr/bin: the launcher would then look
 	# for /usr/src.
 	install -dm755 "$pkgdir/usr/share/$pkgname"
-	cp -a bin src plugins deck.toml "$pkgdir/usr/share/$pkgname/"
+	# The release tarball carries vendor/ (the themes deck) and the lock that
+	# pins it; the imports find vendor/ above the program.
+	cp -a bin src vendor plugins deck.toml camcorder.lock "$pkgdir/usr/share/$pkgname/"
 
 	# A symlink, as `jvc app install` writes: the launcher resolves it before it
 	# looks for `src/`. The plugins stay beside the launcher rather than in

@@ -16,7 +16,8 @@ is no `-bin` variant, because the release tarball is already the runtime tree.
 | Path | |
 | ---- | - |
 | `/usr/share/grimoire/bin/grimoire` | the launcher, executable |
-| `/usr/share/grimoire/src/` | the program, including `src/themes/` and the bundled highlight.js grammar |
+| `/usr/share/grimoire/src/` | the program, and the bundled highlight.js grammar |
+| `/usr/share/grimoire/vendor/` | the themes deck, `@jennifer/themes`, at the commit `camcorder.lock` pins |
 | `/usr/share/grimoire/plugins/` | the plugins that ship with Grimoire, found there by name |
 | `/usr/bin/grimoire` | a symlink to the launcher |
 | `/usr/share/licenses/grimoire/` | `LICENSE.md` |
@@ -40,7 +41,7 @@ nothing imports them at run time.
 and the checksum filled in, and the built package itself. To install a release:
 
 ```sh
-sudo pacman -U grimoire-0.8.0-1-any.pkg.tar.zst
+sudo pacman -U grimoire-0.9.0-1-any.pkg.tar.zst
 ```
 
 or build it from that published `PKGBUILD`:

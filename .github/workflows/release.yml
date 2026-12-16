@@ -59,6 +59,8 @@ permissions:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  # The interpreter jvc runs in to vendor the tag's decks; test.yml pins the same.
+  JENNIFER_TAG: "0.30.0"
 
 jobs:
   # Before anything is published, and this is the workflow that most needs it.
@@ -96,6 +98,18 @@ jobs:
           ref: ${{ env.TAG }}
           path: tree
           fetch-depth: 0
+
+      # The themes are a deck kept out of git: vendor them into the tag's tree
+      # at the commit its camcorder.lock pins, so the tarball and the .deb
+      # carry them. A tag from before the deck has no vendor.sh and needs none.
+      - name: Vendor the tag's decks
+        run: |
+          set -eu
+          if [ -f tree/scripts/vendor.sh ]; then
+            scripts/ci-git-image.sh jennifer-git:release "${JENNIFER_TAG}"
+            JENNIFER="docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD/tree:/work jennifer-git:release" \
+              tree/scripts/vendor.sh
+          fi
 
       - name: Build the tarball and the .deb
         run: |

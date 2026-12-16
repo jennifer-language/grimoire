@@ -40,6 +40,15 @@ pkgver() {
 		sed 's/\([^-]*-g\)/r\1/;s/-/./g'
 }
 
+prepare() {
+	cd "${srcdir}/${_pkgname}"
+
+	# The themes are a deck, @jennifer/themes, which git does not carry: jvc
+	# vendors it at the commit camcorder.lock pins (jvc itself is cloned when
+	# it is not installed). The one step that fetches.
+	scripts/vendor.sh
+}
+
 check() {
 	cd "${srcdir}/${_pkgname}"
 
@@ -47,7 +56,7 @@ check() {
 	# the plugins' included.
 	scripts/test.sh
 
-	jennifer lint bin/grimoire src/*.j src/themes/*.j plugins/*
+	jennifer lint bin/grimoire src/*.j plugins/*
 
 	# The repository is its own book, so a real build is available for free.
 	# Nothing is fetched, so this is safe in a clean chroot, and the PDF footer
@@ -60,10 +69,12 @@ check() {
 package() {
 	cd "${srcdir}/${_pkgname}"
 
-	# The launcher finds `src/` from its own resolved path, and the plugins it
-	# ships in `plugins/` beside it, so the three stay siblings under /usr/share.
+	# The launcher finds `src/` from its own resolved path, the imports find
+	# `vendor/` above the program, and Grimoire finds the plugins it ships in
+	# `plugins/` beside it, so the four stay siblings under /usr/share.
 	install -Dm755 bin/grimoire "${pkgdir}/usr/share/${_pkgname}/bin/grimoire"
 	install -Dm644 deck.toml "${pkgdir}/usr/share/${_pkgname}/deck.toml"
+	install -Dm644 camcorder.lock "${pkgdir}/usr/share/${_pkgname}/camcorder.lock"
 
 	# The test overlays are not shipped: nothing imports them at run time.
 	local f
@@ -74,7 +85,7 @@ package() {
 		else
 			install -Dm644 "${f}" "${pkgdir}/usr/share/${_pkgname}/${f}"
 		fi
-	done < <(find src plugins -type f -print0)
+	done < <(find src vendor plugins -type f -print0)
 
 	# A symlink, as `jvc app install` writes: the launcher resolves it before it
 	# looks for `src/`.

@@ -50,6 +50,16 @@ jobs:
       image: ghcr.io/jennifer-language/jennifer:0.30.0
       launcher: bin/grimoire
       args: --pdf
+      # The themes are a deck kept out of git, so each checkout this builds
+      # vendors them as its camcorder.lock pins; a release from before the deck
+      # has no vendor.sh and needs nothing. jvc runs in the interpreter image
+      # above, with git added.
+      prepare: |
+        if [ -f scripts/vendor.sh ]; then
+          scripts/ci-git-image.sh jennifer-git:pages "${IMAGE##*:}"
+          JENNIFER="docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/work jennifer-git:pages" \
+            scripts/vendor.sh
+        fi
       # The pieces a reader needs, so a silently empty publish fails here
       # instead of on the live site.
       #
