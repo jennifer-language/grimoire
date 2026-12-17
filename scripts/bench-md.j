@@ -63,10 +63,10 @@ func now() {
 # bookTree parses each chapter on its own and hangs the blocks off one root, the
 # way `pdfbook.parseBook` does, so the document caps bound a chapter, not the
 # corpus.
-func bookTree(texts as list of string) {
+func bookTree(textsArg as list of string) {
     def blocks as list of doctree.Node;
     def first as bool init true;
-    for (def text in $texts) {
+    for (def text in $textsArg) {
         def source as string init $text;
         if (not $first) {
             $source = PAGE_BREAK + "\n\n" + $text;
@@ -105,8 +105,8 @@ func skipValues(arg as string) {
 # excluded reports whether a path matches one of the skip patterns, which are
 # plain substrings rather than globs: the caller is passing the book's own
 # `pdf.exclude` values, and those are path prefixes.
-func excluded(file as string, skip as list of string) {
-    for (def pattern in $skip) {
+func excluded(file as string, skipArg as list of string) {
+    for (def pattern in $skipArg) {
         if (strings.indexOf($file, $pattern) >= 0) {
             return true;
         }
@@ -116,13 +116,13 @@ func excluded(file as string, skip as list of string) {
 
 # sources lists the Markdown under a directory, in a fixed order so that two runs
 # read the same bytes in the same sequence.
-func sources(dir as string, skip as list of string) {
+func sources(dirArg as string, skipArg as list of string) {
     def out as list of string;
-    for (def st in fs.walk($dir)) {
+    for (def st in fs.walk($dirArg)) {
         if ($st.isDir or not strings.endsWith($st.path, ".md")) {
             continue;
         }
-        if (excluded($st.path, $skip)) {
+        if (excluded($st.path, $skipArg)) {
             continue;
         }
         $out[] = $st.path;
@@ -139,10 +139,10 @@ func record(kind as string, rep as int, phase as string, micros as int) {
 # per-file minimum across the repetitions - the minimum rather than the mean
 # because the thing being looked for is a file the parser is bad at, and the
 # scheduler only ever adds time.
-func slowest(best as map of string to int, sizes as map of string to int) {
+func slowest(bestArg as map of string to int, sizesArg as map of string to int) {
     def keys as list of string;
-    for (def file in maps.keys($best)) {
-        $keys[] = pad($best[$file]) + "\t" + $file;
+    for (def file in maps.keys($bestArg)) {
+        $keys[] = pad($bestArg[$file]) + "\t" + $file;
     }
     def sorted as list of string init lists.sort($keys);
     def shown as int init SLOW_COUNT;
@@ -153,7 +153,7 @@ func slowest(best as map of string to int, sizes as map of string to int) {
         def key as string init $sorted[len($sorted) - 1 - $i];
         def at as int init strings.indexOf($key, "\t");
         def file as string init $key[$at + 1..len($key)];
-        io.printf("mdslow\t%d\t%d\t%d\t%s\n", $i + 1, $best[$file], $sizes[$file], $file);
+        io.printf("mdslow\t%d\t%d\t%d\t%s\n", $i + 1, $bestArg[$file], $sizesArg[$file], $file);
     }
 }
 
