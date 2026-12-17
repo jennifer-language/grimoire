@@ -25,7 +25,7 @@
 #     the same book twice before that - only appears then.
 #
 # How to call it, step by step, is in the manual:
-# https://grimoire.jennifer-lang.dev/github-pages.html
+# https://grimoire.jennifer-lang.dev/docs/github-pages.html
 #
 # A pull request builds the book from the pull request itself and runs the
 # checks, and never publishes. Every other event publishes.
@@ -126,6 +126,25 @@ on:
           Non-zero fails the run before anything is published.
         type: string
         default: ""
+      path:
+        description: >-
+          Where in the site the book goes, such as `docs`: lowercase letters,
+          digits, `-` and `_`, in `/`-separated parts. Empty, the default, puts
+          it at the root as before. With a path, the book's `CNAME` moves to
+          the site root, every page the root used to serve gets a redirect page
+          to its new address (and a PDF at the top of the book a copy at its old
+          one), and `landing` fills the root. `/dev/` moves with the book.
+        type: string
+        default: ""
+      landing:
+        description: >-
+          A directory in the checkout, relative to the repository root, copied
+          to the site root when `path` is set: a landing page (`index.html`),
+          with its assets and a `robots.txt` pointing at the book's sitemap.
+          Taken from the same checkout the published book is built from. Empty,
+          the root index redirects to the book.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -141,6 +160,8 @@ jobs:
       BOOK_DIR: ${{ inputs.directory }}
       BUILD_ARGS: ${{ inputs.args }}
       PLUGINS: ${{ inputs.plugins }}
+      BOOK_PATH: ${{ inputs.path }}
+      LANDING: ${{ inputs.landing }}
       # Passed through the environment, like `check`, so nothing in an input is
       # ever parsed as workflow syntax.
       PREPARE: ${{ inputs.prepare }}
@@ -176,6 +197,17 @@ jobs:
         run: |
           set -eu
           echo "SITE=$RUNNER_TEMP/pages" >> "$GITHUB_ENV"
+          # The book's own directory: the root, or `path` inside it. Checked
+          # here, before it reaches a path or a URL.
+          book_out=$RUNNER_TEMP/pages
+          if [ -n "$BOOK_PATH" ]; then
+              if ! printf '%s' "$BOOK_PATH" | grep -Eq '^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$'; then
+                  echo "::error::path must be lowercase letters, digits, - and _ in /-separated parts, got '$BOOK_PATH'"
+                  exit 1
+              fi
+              book_out=$RUNNER_TEMP/pages/$BOOK_PATH
+          fi
+          echo "BOOK_OUT=$book_out" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/book.sh" <<'SH'
           set -eu
           src=$1 out=$2 version=$3 commit=$4
@@ -228,7 +260,7 @@ jobs:
         run: |
           set -eu
           git worktree add --detach "$RUNNER_TEMP/release" "refs/tags/$RELEASE"
-          sh "$RUNNER_TEMP/book.sh" "$RUNNER_TEMP/release" "$SITE" "$RELEASE" ""
+          sh "$RUNNER_TEMP/book.sh" "$RUNNER_TEMP/release" "$BOOK_OUT" "$RELEASE" ""
 
       # Built after the release, into a directory inside its output: the release
       # build prunes its own `--out` before it writes, so the other order would
@@ -243,9 +275,9 @@ jobs:
           RELEASE: ${{ steps.release.outputs.release }}
         run: |
           set -eu
-          out=$SITE/dev
+          out=$BOOK_OUT/dev
           if [ -z "$RELEASE" ]; then
-              out=$SITE
+              out=$BOOK_OUT
           fi
           git worktree add --detach "$RUNNER_TEMP/dev" "refs/remotes/origin/$BRANCH"
           commit=$(git -C "$RUNNER_TEMP/dev" rev-parse --short HEAD)
@@ -256,7 +288,63 @@ jobs:
         run: |
           set -eu
           commit=$(git rev-parse --short HEAD)
-          sh "$RUNNER_TEMP/book.sh" "$GITHUB_WORKSPACE" "$SITE" "" "$commit"
+          sh "$RUNNER_TEMP/book.sh" "$GITHUB_WORKSPACE" "$BOOK_OUT" "" "$commit"
+
+      # With `path`, the root is no longer the book: the landing page goes
+      # there, the custom domain moves up with `CNAME`, and every address the
+      # root used to serve keeps working. Pages cannot send a real redirect, so
+      # each old page becomes a small HTML page that refreshes to the new one,
+      # by a relative URL so a project site under `/<repository>/` works too.
+      # A landing file wins over a redirect of the same name (`index.html`).
+      - name: Lay out the site root
+        if: inputs.path != ''
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -eu
+          if [ -n "$RELEASE" ]; then
+              root=$RUNNER_TEMP/release
+          elif [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+              root=$RUNNER_TEMP/dev
+          else
+              root=$GITHUB_WORKSPACE
+          fi
+          if [ -n "$LANDING" ]; then
+              if [ ! -d "$root/$LANDING" ]; then
+                  echo "::error::landing directory '$LANDING' is not in the checkout"
+                  exit 1
+              fi
+              cp -R "$root/$LANDING/." "$SITE/"
+          fi
+          if [ -f "$BOOK_OUT/CNAME" ]; then
+              mv "$BOOK_OUT/CNAME" "$SITE/CNAME"
+          fi
+          (cd "$BOOK_OUT" && find . -name '*.html' -type f) | sed 's|^\./||' | while IFS= read -r rel; do
+              dest=$SITE/$rel
+              [ -e "$dest" ] && continue
+              up=$(printf '%s' "$rel" | sed 's|[^/]*$||; s|[^/]*/|../|g')
+              url=$up$BOOK_PATH/$rel
+              mkdir -p "$(dirname "$dest")"
+              cat > "$dest" <<EOF
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <title>Moved</title>
+          <link rel="canonical" href="$url">
+          <meta http-equiv="refresh" content="0; url=$url">
+          <meta name="robots" content="noindex">
+          </head>
+          <body>
+          <p>This page moved: <a href="$url">$url</a></p>
+          </body>
+          </html>
+          EOF
+          done
+          for pdf in "$BOOK_OUT"/*.pdf; do
+              [ -e "$pdf" ] || continue
+              [ -e "$SITE/$(basename "$pdf")" ] || cp "$pdf" "$SITE/"
+          done
 
       # A landing page always, whatever the caller checks: a build that wrote
       # nothing would otherwise publish an empty site and report success.

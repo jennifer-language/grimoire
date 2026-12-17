@@ -1,0 +1,153 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev> -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jennifer's Grimoire - Markdown in, a documentation site and a PDF out</title>
+<meta name="description" content="Jennifer's Grimoire builds a themed, searchable documentation website and a printable PDF from a directory of Markdown files. Written in Jennifer.">
+<link rel="canonical" href="https://grimoire.jennifer-lang.dev/">
+<link rel="icon" href="favicon.ico">
+<style>
+:root {
+  --bg: #fbf9f4;
+  --surface: #ffffff;
+  --text: #1f1b2e;
+  --muted: #5d5872;
+  --line: #e4dfd2;
+  --accent: #6b3fa0;
+  --accent-ink: #ffffff;
+  --glow: #c9a227;
+  --code-bg: #f3efe6;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14111f;
+    --surface: #1d1930;
+    --text: #ece8f6;
+    --muted: #a49fbc;
+    --line: #2f2a45;
+    --accent: #b18cf0;
+    --accent-ink: #14111f;
+    --glow: #e6c65c;
+    --code-bg: #0f0c19;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+a { color: var(--accent); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; gap: 16px; flex-wrap: wrap; }
+.mark { font-weight: 700; letter-spacing: .02em; text-decoration: none; color: var(--text); font-size: 1.05rem; }
+.mark span { color: var(--accent); }
+nav.top a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: .95rem; }
+nav.top a:hover { color: var(--text); }
+.hero { padding: 56px 0 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+.eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; color: var(--glow); font-weight: 600; margin: 0 0 12px; }
+h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.01em; }
+h1 em { font-style: normal; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 28px; max-width: 34em; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 11px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--line); color: var(--text); background: var(--surface); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn:hover { filter: brightness(1.06); }
+pre { margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; overflow-x: auto; font: 14.5px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--glow); user-select: none; }
+.shot { margin: 8px 0 64px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.shot img { display: block; width: 100%; height: auto; }
+h2 { font-size: 1.6rem; margin: 0 0 22px; }
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 64px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+.card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.card p { margin: 0; color: var(--muted); font-size: .97rem; }
+.lore { border-left: 3px solid var(--glow); padding: 4px 0 4px 20px; margin: 0 0 64px; color: var(--muted); font-style: italic; max-width: 46em; }
+.sibling { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; margin-bottom: 64px; }
+.sibling h2 { margin-bottom: 6px; }
+.sibling p { margin: 0; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: .9rem; }
+footer a { color: var(--muted); }
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; padding-top: 28px; }
+  .features { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  nav.top a { margin-left: 12px; }
+  .features { grid-template-columns: 1fr; }
+  .sibling { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="mark" href="./">Jennifer's <span>Grimoire</span></a>
+    <nav class="top">
+      <a href="docs/">Docs</a>
+      <a href="docs/grimoire.pdf">PDF</a>
+      <a href="https://github.com/jennifer-language/grimoire">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Static documentation, written in Jennifer</p>
+      <h1>Markdown in.<br><em>A book</em> out.</h1>
+      <p class="lede">Jennifer's Grimoire turns a directory of Markdown into a themed, searchable documentation website and a printable PDF, from the same source. The site needs no server and fetches nothing: it works from a web root, from a subdirectory, or straight off the disk.</p>
+      <div class="cta">
+        <a class="btn primary" href="docs/">Read the manual</a>
+        <a class="btn" href="docs/installation.html">Install</a>
+        <a class="btn" href="docs/grimoire.pdf">PDF</a>
+      </div>
+    </div>
+    <pre><span class="c"># install with jvc</span>
+<span class="p">$</span> jvc app install \
+  https://github.com/jennifer-language/grimoire
+
+<span class="c"># a book, built and previewed</span>
+<span class="p">$</span> grimoire init my-book
+<span class="p">$</span> cd my-book
+<span class="p">$</span> grimoire build --pdf
+<span class="p">$</span> grimoire serve</pre>
+  </section>
+
+  <figure class="shot">
+    <img src="docs/screenshots/grimoire.png" alt="The Commands page of the manual of Jennifer's Grimoire, in light and in dark mode: the chapter list on the left, the page in the middle, its headings on the right" width="1288" height="400" loading="lazy">
+  </figure>
+
+  <h2>What a book gets</h2>
+  <section class="features">
+    <div class="card"><h3>Two outlines</h3><p>A <code>SUMMARY.md</code> becomes the outline, as in mdBook; without one, the directory tree does, as in MkDocs.</p></div>
+    <div class="card"><h3>A site and a PDF</h3><p>One build writes the website and a printable book with bookmarks, a running footer and the version it describes.</p></div>
+    <div class="card"><h3>Search, offline</h3><p>Full-text search runs in the page, over <code>file://</code> too. Nothing is loaded from anywhere unless you opt in.</p></div>
+    <div class="card"><h3>Twenty-eight themes</h3><p>Each with a light and a dark palette, and a dark mode that is always there. <a href="https://jennifer-language.github.io/shared-themes/">See them all</a>.</p></div>
+    <div class="card"><h3>Eleven languages</h3><p>The words around your text, "Search" and "On this page" among them, follow the book's language.</p></div>
+    <div class="card"><h3>Twelve plugins</h3><p>A sitemap, redirects, a feed, a glossary, link checking, an EPUB and more ship with it; maths and diagrams are a plugin away.</p></div>
+  </section>
+
+  <section class="sibling">
+    <div>
+      <h2>Its sibling: Jennifer's Cantrip</h2>
+      <p>The same Markdown and the same themes, made into a slideshow and a PDF of slides. A talk and its documentation look like they belong together.</p>
+    </div>
+    <a class="btn" href="https://cantrip.jennifer-lang.dev/">Meet Jennifer's Cantrip</a>
+  </section>
+
+  <p class="lore">A grimoire is a book of magical knowledge, copied and recopied across Europe from the late Middle Ages. The word comes from Old French <em>gramaire</em>, the root of <em>grammar</em> and of <em>glamour</em>: a book of rules that, to anyone who could not read it, looked like sorcery. This one only makes websites.</p>
+
+  <footer>
+    Jennifer's Grimoire is written in <a href="https://jennifer-lang.dev/">Jennifer</a> and released under the LGPL-3.0.
+    · <a href="docs/">Manual</a>
+    · <a href="https://github.com/jennifer-language/grimoire">Source</a>
+  </footer>
+</div>
+</body>
+</html>

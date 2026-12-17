@@ -50,6 +50,11 @@ jobs:
       image: ghcr.io/jennifer-language/jennifer:0.30.0
       launcher: bin/grimoire
       args: --pdf
+      # The manual lives under /docs/; the root is a landing page presenting
+      # Grimoire (landing/, from the same checkout), and every address the
+      # manual had at the root redirects to its new one.
+      path: docs
+      landing: landing
       # The themes are a deck kept out of git, so each checkout this builds
       # vendors them as its camcorder.lock pins; a release from before the deck
       # has no vendor.sh and needs nothing. jvc runs in the interpreter image
@@ -76,11 +81,13 @@ jobs:
       # silently unbinds the custom domain. The sitemap comes from a renderer,
       # so finding it also asserts that the plugin ran.
       check: |
-        test -f "$SITE/assets/grimoire.css"
-        test -f "$SITE/assets/search-index.js"
-        test -s "$SITE/grimoire.pdf"
-        grep -q 'href="grimoire.pdf"' "$SITE/index.html"
+        test -f "$SITE/docs/assets/grimoire.css"
+        test -f "$SITE/docs/assets/search-index.js"
+        test -s "$SITE/docs/grimoire.pdf"
+        grep -q 'href="grimoire.pdf"' "$SITE/docs/index.html"
         test "$(cat "$SITE/CNAME")" = "grimoire.jennifer-lang.dev"
-        test -f "$SITE/sitemap.xml"
-        test -f "$SITE/robots.txt"
-        grep -q 'https://grimoire.jennifer-lang.dev/index.html' "$SITE/sitemap.xml"
+        test -f "$SITE/docs/sitemap.xml"
+        grep -q 'https://grimoire.jennifer-lang.dev/docs/index.html' "$SITE/docs/sitemap.xml"
+        grep -q 'href="docs/"' "$SITE/index.html"
+        grep -q 'Sitemap: https://grimoire.jennifer-lang.dev/docs/sitemap.xml' "$SITE/robots.txt"
+        grep -q 'url=docs/commands.html' "$SITE/commands.html"

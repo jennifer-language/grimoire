@@ -176,6 +176,8 @@ the published address, custom or not.
 | `prepare` | `""` | a shell script run before each build, in the checkout it reads |
 | `check` | `""` | a shell script that fails the run before anything is published |
 | `launcher` | `""` | a Grimoire launcher in the repository, run with a plain Jennifer `image` instead |
+| `path` | `""` | where in the site the book goes, such as `docs`; empty is the root |
+| `landing` | `""` | with `path`, a directory in the repository copied to the site root: the landing page |
 
 ## Recipes
 
@@ -190,6 +192,33 @@ the published address, custom or not.
 The book is built from `manual/grimoire.toml`. The whole repository is still
 mounted, so a chapter can include a file from outside `manual/` with
 [`grimoire-include`](plugins.md).
+
+### A landing page, the book under /docs/
+
+The book does not have to be the whole site. With `path`, it is published in a
+directory of the site, and `landing` names a directory of the repository whose
+files fill the root: an `index.html` presenting the project, with whatever it
+needs.
+
+```yaml
+    with:
+      args: --pdf
+      path: docs
+      landing: landing
+```
+
+| What | Where it ends up |
+| ---- | ---------------- |
+| the book | `/docs/` (and `/docs/dev/` with `dev`) |
+| `landing/*` | the root, taken from the same checkout as the book |
+| the book's `CNAME` | moved to the root, where Pages reads it |
+| every page the root used to serve | a redirect page to its `/docs/` address, so old links keep working (Pages cannot send a real redirect) |
+| a PDF at the top of the book | also copied to its old address |
+
+Set the sitemap's `baseUrl` to the book's new address
+(`https://example.org/docs/`), and give the landing directory a `robots.txt`
+whose `Sitemap:` line points there: crawlers read `robots.txt` at the root only.
+Grimoire's own site is published this way.
 
 ### A printable PDF
 

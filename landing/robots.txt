@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://grimoire.jennifer-lang.dev/docs/sitemap.xml
