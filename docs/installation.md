@@ -41,8 +41,8 @@ installed grimoire 0.10.0
 ```
 
 jvc installs the newest release tag, unpacked whole into its app store, with the command a symlink to `bin/grimoire` inside it, and
-vendors the one deck Grimoire depends on, its themes, beside it. The
-twelve shipped plugins come along in `plugins/`, where Grimoire finds them, so a
+vendors the two decks Grimoire depends on, its themes and its plugins, beside
+it. The fourteen shipped plugins come along in `plugins/`, where Grimoire finds them, so a
 book that names one needs nothing else. jvc needs `git` on `PATH`, and the
 command runs on the default `jennifer` binary, which its shebang names.
 
@@ -223,8 +223,10 @@ setting worth changing in `grimoire.toml`.
 
 ### Plugins in the image
 
-The twelve plugins that [ship with Grimoire](plugins.md) are in the image already,
+The fourteen plugins that [ship with Grimoire](plugins.md) are in the image already,
 at `/opt/grimoire/plugins`, found by name the way they are in any other install.
+The programs `grimoire-katex` and `grimoire-mermaid` drive are not: an image
+that builds maths or diagrams adds `katex` or a Mermaid renderer.
 A book enables one the only way any book does - by naming it:
 
 ```toml
@@ -354,7 +356,7 @@ podman build -t grimoire .
 Nothing is compiled - Grimoire is Jennifer source, so the image is a copy and an
 entrypoint on top of `ghcr.io/jennifer-language/jennifer`.
 
-The twelve plugins that ship are in `plugins/` and are copied in with the rest of
+The fourteen plugins that ship are in `plugins/` and are copied in with the rest of
 Grimoire. `plugins-src/` is the third-party collection, empty in a checkout: put
 plugin directories there before building to bake them into the image, or leave it
 alone and the image carries none, which `GRIMOIRE_PLUGINS` then reports instead

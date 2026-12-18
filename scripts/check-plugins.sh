@@ -43,23 +43,33 @@ for launcher in plugins/grimoire-*; do
         "head -1 $launcher | grep -q '^#!.*jennifer'" \
         "the launcher lost its shebang"
 
+    # A renderer's module is beside its launcher; a preprocessor's is in the
+    # vendored @jennifer/plugins deck (scripts/vendor.sh), tested there.
+    if [ -f "plugins/$name.j" ]; then
+        module="plugins/$name.j"
+        import="./$name.j"
+    else
+        module="vendor/jennifer/plugins/$name.j"
+        import="@jennifer/plugins/$name.j"
+    fi
+
     check "$name: the launcher imports its module" \
-        "grep -q '^import \"\./$name\.j\"' $launcher" \
-        "the launcher is a launcher: import ./$name.j and exit its run()"
+        "grep -q '^import \"$import\"' $launcher" \
+        "the launcher is a launcher: import $import and exit its run()"
     check "$name: the launcher only exits" \
         "grep -q '^exit ' $launcher" \
         "the status comes from the module's run(), through exit in the launcher"
-    check "$name: $name.j is a module" \
-        "[ -f plugins/$name.j ] && ! head -1 plugins/$name.j | grep -q '^#!'" \
+    check "$name: $module is a module" \
+        "[ -f $module ] && ! head -1 $module | grep -q '^#!'" \
         "a module is imported, never executed: the shebang belongs on the launcher"
     check "$name: the module answers in-process" \
-        "grep -q '^export func reply(request as string) as string' plugins/$name.j" \
+        "grep -q '^export func reply(request as string) as string' $module" \
         "reply(request) returns the reply and throws on failure; Grimoire loads the module and calls it"
     check "$name: the module has an entry point for its launcher" \
-        "grep -q '^export func run(' plugins/$name.j" \
+        "grep -q '^export func run(' $module" \
         "run(request) returns a status; exit inside a module takes the test runner with it"
     check "$name: the module is tested" \
-        "[ -s plugins/${name}_test.j ]" \
+        "[ $module != plugins/$name.j ] || [ -s plugins/${name}_test.j ]" \
         "a white-box overlay beside the module: scripts/test.sh $name"
     check "$name: an example book" \
         "[ -s examples/$name/grimoire.toml ]" \

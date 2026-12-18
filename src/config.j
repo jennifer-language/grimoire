@@ -22,7 +22,7 @@ use time;
 use maps;
 use path;
 
-import "./pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 
 /**
  * A resolved book configuration. The `book` fields describe the document, the

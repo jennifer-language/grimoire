@@ -75,7 +75,8 @@ default, and a `logo` or `favicon` given as a URL.
   programs in any language. A preprocessor is handed the book as JSON and
   answers with the rewritten chapters, so what it changes reaches the site, the
   search index and the PDF; a renderer runs on the finished book and makes
-  something else of it. Twelve ship, among them `include` and `sitemap`.
+  something else of it. Fourteen ship, among them `include`, `katex`,
+  `mermaid` and `sitemap`.
 - **[Eleven interface languages](configuration.md#the-interface-language).** The
   twenty-odd words Grimoire adds around your text - "Search", "On this page",
   "Previous" - follow the book's `language`, with English wherever no

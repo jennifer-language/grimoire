@@ -51,7 +51,7 @@ use binary;
 
 import "markdown.j" as markdown;
 import "doctree.j" as doctree;
-import "../src/pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 import "../src/mathml.j" as mathml;
 
 def const MIMETYPE as string init "application/epub+zip";

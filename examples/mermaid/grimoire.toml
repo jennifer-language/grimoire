@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
+#
+# The demo book for grimoire-mermaid. Build it from this directory with a
+# Grimoire that offers the `files` feature (0.5.0 or later):
+#
+#   grimoire build
+#
+# `scripts/check-mermaid.sh` builds it and checks every edition.
+
+[book]
+title = "Diagrams"
+description = "Three Mermaid diagrams, drawn while the book is built."
+authors = ["mplx"]
+language = "en"
+src = "docs"
+
+[build]
+out = "site"
+
+[pdf]
+enabled = true
+# The PNGs are drawn at twice their size, so twice the dpi prints them at it.
+imageDpi = 192
+
+# The table names the plugin and nothing else: it ships with Grimoire.
+[preprocessor.mermaid]
+
+[renderer.epub]
+output = "diagrams.epub"

@@ -12,8 +12,9 @@
  * path. A module exports `reply(request) as string` and throws on failure; a
  * program reads the request on stdin, writes the reply on stdout and exits 0.
  *
- * The plugins that ship are modules (`plugins/NAME.j`, beside the launcher
- * `plugins/grimoire-NAME` that runs the same module as a program). A book opts
+ * The plugins that ship are modules: a renderer's is `plugins/NAME.j`, beside
+ * the launcher `plugins/grimoire-NAME` that runs the same module as a program; a
+ * preprocessor's is in the vendored `@jennifer/plugins` deck. A book opts
  * a plugin of its own into module mode with `module = "path/NAME.j"`; without
  * it a plugin is a program, found beside Grimoire, in its `plugins/` directory,
  * or on `PATH`, or at the path `command` names. The shipped launchers are
@@ -74,7 +75,7 @@ use lists;
 use plugin;
 
 import "./config.j" as config;
-import "./pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 import "./summary.j" as summary;
 
 # The api version and the features come from the plugin kit, which plugins
@@ -366,19 +367,28 @@ func shippedDir(c as config.Config) as string {
     return path.join(path.dir(path.clean($app)), SHIPPED);
 }
 
-# The module a shipped launcher runs, `NAME.j` for `grimoire-NAME`, or "" when
-# the launcher has none beside it (a `cantrip-NAME`, or a program of its own).
+# Where the preprocessors that ship come from: the `@jennifer/plugins` deck,
+# vendored beside the module tree like the themes.
+def const VENDORED as string init "vendor/jennifer/plugins";
+
+# The module a shipped launcher runs, `NAME.j` for `grimoire-NAME`: beside the
+# launcher for a renderer, in the vendored `@jennifer/plugins` deck for a
+# preprocessor. "" when there is neither (a `cantrip-NAME`, or a program of its
+# own).
 func shippedModule(c as config.Config, command as string) as string {
     if (not strings.startsWith($command, "grimoire-")) {
         return "";
     }
-    def module as string init path.join(
-        shippedDir($c),
-        $command[len("grimoire-")..len($command)] + ".j");
-    if (not fs.isFile($module)) {
-        return "";
+    def file as string init $command[len("grimoire-")..len($command)] + ".j";
+    def module as string init path.join(shippedDir($c), $file);
+    if (fs.isFile($module)) {
+        return $module;
     }
-    return $module;
+    $module = path.join(path.dir(shippedDir($c)), VENDORED, $file);
+    if (fs.isFile($module)) {
+        return $module;
+    }
+    return "";
 }
 
 /**

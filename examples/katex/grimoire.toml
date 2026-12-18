@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
+#
+# The demo book for grimoire-katex. Build it from this directory with a
+# Grimoire that offers the `mathml` feature (0.5.0 or later):
+#
+#   grimoire build
+#
+# `scripts/check-katex.sh` builds it and checks every edition.
+
+[book]
+title = "Maths"
+description = "Display and inline maths, typeset as MathML while the book is built."
+authors = ["mplx"]
+language = "en"
+src = "docs"
+
+[build]
+out = "site"
+
+[pdf]
+enabled = true
+
+# The table names the plugin and nothing else: it ships with Grimoire.
+[preprocessor.katex]
+
+[preprocessor.katex.macros]
+'\RR' = '\mathbb{R}'
+
+[renderer.epub]
+output = "maths.epub"

@@ -13,6 +13,6 @@
 use io;
 use strings;
 
-import "./figure.j" as figure;
+import "@jennifer/plugins/figure.j" as figure;
 
 exit figure.run(strings.join(io.readLines(), "\n"));

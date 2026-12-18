@@ -13,6 +13,6 @@
 use io;
 use strings;
 
-import "./glossary.j" as glossary;
+import "@jennifer/plugins/glossary.j" as glossary;
 
 exit glossary.run(strings.join(io.readLines(), "\n"));

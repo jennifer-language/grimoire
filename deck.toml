@@ -3,8 +3,8 @@
 #
 # Grimoire is a program rather than a library, so nothing here is meant to be
 # imported by a consumer - the deck is how it is published and installed, not an
-# API. (`src/pluginkit.j`, the plugin kit, is copied into a plugin rather than
-# imported from the deck.) That still decides the layout: `src/` is the tree a consumer vendors and every
+# API. (The plugin kit a plugin imports is its own deck, `@jennifer/plugins`.)
+# That still decides the layout: `src/` is the tree a consumer vendors and every
 # file in it is a module, `src/grimoire.j` is the entry module named after the
 # deck, and the launcher lives in `bin/` because a program with a shebang is
 # neither of those things.
@@ -49,13 +49,17 @@ manual = "https://grimoire.jennifer-lang.dev/"
 # `doctree.checkLinks` (the build's in-page link check) of 0.30.
 jennifer = ">=0.30.0"
 
-# One deck: the themes Grimoire shares with cantrip and lore. It is not in the
-# registry; [sources] names its repository, `camcorder.lock` pins the commit,
-# and `scripts/vendor.sh` (or `jvc install`) puts it in vendor/, which every
-# channel carries (the release tarball, Debian, Arch, Docker). Everything else
-# Grimoire imports - args, html, markdown, pdf - ships with the interpreter.
+# Two decks, neither in the registry: the themes Grimoire shares with cantrip
+# and lore, and the plugin kit with the nine preprocessors that ship (the
+# renderers stay in plugins/). [sources] names each repository,
+# `camcorder.lock` pins the commit, and `scripts/vendor.sh` (or `jvc install`)
+# puts it in vendor/, which every channel carries (the release tarball,
+# Debian, Arch, Docker). Everything else Grimoire imports - args, html,
+# markdown, pdf - ships with the interpreter.
 [decks]
+"@jennifer/plugins" = "^0.1.0"
 "@jennifer/themes" = "^0.2.0"
 
 [sources]
+"@jennifer/plugins" = "https://git.jennifer-lang.dev/jennifer-language/shared-plugins.git"
 "@jennifer/themes" = "https://git.jennifer-lang.dev/jennifer-language/shared-themes.git"

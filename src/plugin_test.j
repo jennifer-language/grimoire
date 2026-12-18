@@ -872,19 +872,19 @@ func testTheModuleKeyIsResolvedAndListed() {
     def c as config.Config init config.apply(
         config.defaults(),
         '[preprocessor.own]
-module = "plugins/emoji.j"
+module = "vendor/jennifer/plugins/emoji.j"
 
 [renderer.gone]
 module = "tools/nowhere.j"
 ');
     def found as list of Resolved init plan($c);
     testing.assertEqual($found[0].mode, "module");
-    testing.assertEqual($found[0].path, path.join(os.cwd(), "plugins/emoji.j"));
+    testing.assertEqual($found[0].path, path.join(os.cwd(), "vendor/jennifer/plugins/emoji.j"));
     testing.assertEqual($found[0].origin, "in this book");
     testing.assertEqual($found[1].path, "");
     testing.assertEqual($found[1].origin, "not found");
     def lines as list of string init listing($found);
-    testing.assertContains($lines[0], "plugins/emoji.j  (in this book, module)");
+    testing.assertContains($lines[0], "vendor/jennifer/plugins/emoji.j  (in this book, module)");
     testing.assertContains($lines[1], "tools/nowhere.j  (not found, module)");
 }
 
@@ -896,8 +896,12 @@ func testAShippedPluginIsItsModule() {
     def spec as config.Plugin init specFor("grimoire-include");
     def r as Resolved init resolved($c, "preprocessor", $spec);
     testing.assertEqual($r.mode, "module");
-    testing.assertEqual($r.path, path.join(os.cwd(), "plugins/include.j"));
+    testing.assertEqual($r.path, path.join(os.cwd(), "vendor/jennifer/plugins/include.j"));
     testing.assertEqual($r.origin, "ships with Grimoire");
+    # A renderer's module is beside its launcher, not in the deck.
+    def renderer as Resolved init resolved($c, "renderer", specFor("grimoire-sitemap"));
+    testing.assertEqual($renderer.mode, "module");
+    testing.assertEqual($renderer.path, path.join(os.cwd(), "plugins/sitemap.j"));
     $spec.args = ["--verbose"];
     def exec as Resolved init resolved($c, "preprocessor", $spec);
     testing.assertEqual($exec.mode, "exec");
@@ -927,7 +931,7 @@ func testBothModesOfAShippedPluginReplyAlike() {
         "");
     def program as string init runOne($c, "preprocessor", $spec, $body);
     $spec.command = "grimoire-emoji";
-    $spec.module = "plugins/emoji.j";
+    $spec.module = "vendor/jennifer/plugins/emoji.j";
     def module as string init runOne($c, "preprocessor", $spec, $body);
     testing.assertContains($module, "\U0001F680");
     testing.assertEqual($program, $module);
@@ -997,12 +1001,14 @@ func failureOf(file as string) {
 # for `exec` on `jennifer-tiny`.
 func testAModuleNeedingACapabilityIsRefusedByName() {
     testing.assertEqual(
-        missingCapabilities(path.join(os.cwd(), "plugins/lastmod.j"), ["net"]),
+        missingCapabilities(path.join(os.cwd(), "vendor/jennifer/plugins/lastmod.j"), ["net"]),
         ["exec"]);
     testing.assertEqual(
         missingCapabilities(path.join(os.cwd(), "plugins/linkcheck.j"), ["exec"]),
         ["net"]);
-    testing.assertEqual(missingCapabilities(path.join(os.cwd(), "plugins/emoji.j"), []), []);
+    testing.assertEqual(
+        missingCapabilities(path.join(os.cwd(), "vendor/jennifer/plugins/emoji.j"), []),
+        []);
     def needy as string init moduleWith("# pragma-jennifer-capability: teleport\n", REWRITING);
     def f as Failure init failureOf($needy);
     testing.assertEqual($f.kind, "grimoire");

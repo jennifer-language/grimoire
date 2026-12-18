@@ -13,6 +13,6 @@
 use io;
 use strings;
 
-import "./macros.j" as macros;
+import "@jennifer/plugins/macros.j" as macros;
 
 exit macros.run(strings.join(io.readLines(), "\n"));

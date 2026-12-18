@@ -33,7 +33,7 @@ use xml;
 use strings;
 use convert;
 use lists;
-import "../src/pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 
 # Wide enough for a unix timestamp past the year 2286, so every sort key is the
 # same length and a text sort is a numeric one.

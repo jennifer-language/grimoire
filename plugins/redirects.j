@@ -33,7 +33,7 @@ use lists;
 use maps;
 
 import "html.j" as html;
-import "../src/pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 
 # The stub says who wrote it. A build that is not `--clean` finds last build's
 # stubs still in place, and a plugin that refused to overwrite anything would

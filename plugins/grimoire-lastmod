@@ -13,6 +13,6 @@
 use io;
 use strings;
 
-import "./lastmod.j" as lastmod;
+import "@jennifer/plugins/lastmod.j" as lastmod;
 
 exit lastmod.run(strings.join(io.readLines(), "\n"));

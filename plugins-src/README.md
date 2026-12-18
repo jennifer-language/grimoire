@@ -6,7 +6,7 @@ It is empty in a checkout, and an image built from a bare one carries no
 third-party collection at all - which `GRIMOIRE_PLUGINS` then reports rather than
 failing later.
 
-The twelve plugins that ship with Grimoire are **not** here. They live in
+The fourteen plugins that ship with Grimoire are **not** here. They live in
 `plugins/`, are installed with the rest of Grimoire, and are found by name with
 nothing enabled at the container level.
 

@@ -229,7 +229,7 @@ building anything:
 $ grimoire plugins
 Plugins this book runs, from grimoire.toml:
 
-  preprocessor  include  ->  /opt/grimoire/plugins/include.j       (ships with Grimoire, module)
+  preprocessor  include  ->  /opt/grimoire/vendor/jennifer/plugins/include.j  (ships with Grimoire, module)
   preprocessor  mermaid  ->  /home/you/book/tools/mermaid.j        (in this book, module)
   renderer      epub     ->  /home/you/book/tools/grimoire-epub    (in this book)
   renderer      feed     ->  /usr/local/bin/grimoire-feed          (found on PATH)

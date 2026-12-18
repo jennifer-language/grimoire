@@ -13,6 +13,6 @@
 use io;
 use strings;
 
-import "./apiref.j" as apiref;
+import "@jennifer/plugins/apiref.j" as apiref;
 
 exit apiref.run(strings.join(io.readLines(), "\n"));

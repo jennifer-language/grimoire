@@ -34,7 +34,7 @@ use json;
 use xml;
 use strings;
 use convert;
-import "../src/pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 
 # The namespace a sitemap has to declare to be one.
 def const SITEMAP_NS as string init "http://www.sitemaps.org/schemas/sitemap/0.9";

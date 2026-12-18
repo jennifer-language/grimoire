@@ -15,6 +15,6 @@ use strings;
 
 # `as plugin`, not `as include`: `include` is a keyword - the preprocessor
 # directive `include "path.j";` - so it cannot be an alias.
-import "./include.j" as plugin;
+import "@jennifer/plugins/include.j" as plugin;
 
 exit plugin.run(strings.join(io.readLines(), "\n"));

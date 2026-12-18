@@ -9,7 +9,7 @@ two ways, with the same request and the same reply:
 | **module** | a Jennifer module Grimoire loads into the build with the `plugin` library and calls: `reply(request) as string` | `jennifer` and `jennifer-tiny`, unless its header asks for a capability `jennifer-tiny` lacks |
 | **program** | an executable in any language: the request on stdin, the reply on stdout, exit status `0` | `jennifer` only, which can start a process |
 
-The twelve plugins that ship are modules. A plugin of your own is a program
+The fourteen plugins that ship are modules. A plugin of your own is a program
 unless its table says `module`.
 
 There are two kinds:
@@ -30,9 +30,10 @@ Name it in `grimoire.toml`. An empty table is enough:
 That runs the `include` plugin. A table with no `command` or `module` looks for
 `grimoire-NAME` beside Grimoire - in the `plugins/` directory of wherever it is
 installed - and then on `PATH`. A shipped plugin found beside Grimoire is its
-module `plugins/NAME.j`, loaded into the build; anything else of that name is a
-program. When there is no `grimoire-NAME`, the same places are searched for
-`cantrip-NAME`: [Cantrip](https://cantrip.jennifer-lang.dev/plugins.html) speaks
+module, loaded into the build: `plugins/NAME.j` for a renderer, the vendored
+`@jennifer/plugins` deck's `NAME.j` for a preprocessor; anything else of that
+name is a program. When there is no `grimoire-NAME`, the same places are searched for
+`cantrip-NAME`: [Cantrip](https://cantrip.jennifer-lang.dev/docs/plugins.html) speaks
 this contract too, so a preprocessor written for its slide decks runs over a
 book, and the other way round.
 
@@ -118,13 +119,16 @@ naming the plugin, rather than building a book with the plugin silently
 skipped:
 
 ```
-grimoire: preprocessor lastmod: /opt/grimoire/plugins/lastmod.j needs the `exec` capability, which this interpreter does not have; build with the default `jennifer`
+grimoire: preprocessor lastmod: /opt/grimoire/vendor/jennifer/plugins/lastmod.j needs the `exec` capability, which this interpreter does not have; build with the default `jennifer`
 ```
 
 ## What ships
 
-Twelve, installed with Grimoire in its own `plugins/` directory rather than onto
-`PATH`, each a module and a launcher that runs the module as a program. They
+Fourteen, installed with Grimoire in its own `plugins/` directory rather than
+onto `PATH`, each a module and a launcher that runs the module as a program. The
+nine preprocessors' modules come from the
+[`@jennifer/plugins`](https://github.com/jennifer-language/shared-plugins) deck,
+which Cantrip vendors too; the five renderers' are in `plugins/`. They
 are found by name anyway, and `grimoire` stays the only command installed - `grimoire<TAB>` completes to a word rather than stopping at a prefix
 shared with every plugin. **None of them is enabled by default**; a plugin runs
 because `grimoire.toml` names it, and `grimoire plugins` says which ones this
@@ -139,20 +143,26 @@ book would run.
 | `grimoire-macros` | preprocessor | replaces `{{ version }}` with what the book says it is |
 | `grimoire-figure` | preprocessor | writes the caption a picture already carries under it |
 | `grimoire-emoji` | preprocessor | turns `:rocket:` into the character it stands for |
+| `grimoire-katex` | preprocessor | typesets `` $`...`$ `` and a `math` fence as MathML, with `katex` |
+| `grimoire-mermaid` | preprocessor | draws a `mermaid` fence as an SVG and a PNG, with a Mermaid renderer |
 | `grimoire-sitemap` | renderer | writes `sitemap.xml` from the outline, and a `robots.txt` pointing at it |
 | `grimoire-epub` | renderer | builds an EPUB from the same book |
 | `grimoire-feed` | renderer | writes an RSS feed of what changed, from git |
 | `grimoire-linkcheck` | renderer | fails the build on a dead cross-reference |
 | `grimoire-redirects` | renderer | writes meta-refresh stubs for pages that moved |
 
-Ten of the twelve need nothing installed. `grimoire-feed` and `grimoire-lastmod`
-ask git for dates and write nothing without a checkout; `grimoire-linkcheck`
-reaches the network only when `external` is on. Those three declare the `exec`
-or `net` capability, so they need the default `jennifer`; the other nine run on
+Ten of the fourteen need nothing installed. `grimoire-feed` and
+`grimoire-lastmod` ask git for dates and write nothing without a checkout;
+`grimoire-linkcheck` reaches the network only when `external` is on;
+`grimoire-katex` and `grimoire-mermaid` drive a program you install, and say
+what to install when it is missing. Those five declare the `exec` or `net`
+capability, so they need the default `jennifer`; the other nine run on
 `jennifer-tiny` as well.
 
 Each one has a book of its own under `examples/` in the Grimoire repository,
-small enough to read in one screen, which the pipeline builds on every push.
+small enough to read in one screen, which the pipeline builds on every push;
+the `katex` and `mermaid` books need their programs, so `scripts/check-katex.sh`
+and `scripts/check-mermaid.sh` build them where those are installed.
 
 For plugins written by users, see the
 [`grimoire-plugin` topic](https://github.com/topics/grimoire-plugin) on GitHub.
@@ -355,6 +365,89 @@ alone.
 carry, and an emoji reaches the page as whatever `TRANSLITERATIONS` in
 `src/pdfbook.j` says, or as a question mark if it says nothing - which is
 exactly what `jennifer run scripts/check-print.j` reports.
+
+### `grimoire-katex`
+
+It typesets TeX maths as MathML while the book is built, with the
+[`katex`](https://katex.org/) command line. Nothing reaches the reader but the
+`<math>` element: no stylesheet, no fonts, no script. The syntax is GitHub's:
+
+````markdown
+Inline maths sits in the line: $`a^2 + b^2 = c^2`$.
+
+```math
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+```
+````
+
+`$$...$$` and plain `$...$` are not maths, because a technical book is full of
+`$HOME` and `$5`; neither is a fence or `` $`...`$ `` inside a block quote.
+
+```toml
+[preprocessor.katex]
+inline = true                 # false: only math fences
+macroFile = "tex/macros.tex"  # --macro-file, relative to the book's src
+strict = false                # true: --strict, LaTeX-faithful
+leqno = false                 # --leqno: equation numbers on the left
+fleqn = false                 # --fleqn: display maths flush left
+program = ""                  # katex's path, when it is not on PATH
+jobs = 0                      # formulas typeset at a time; 0 is one per CPU
+
+[preprocessor.katex.macros]   # each passed as -m '\RR:\mathbb{R}'
+'\RR' = '\mathbb{R}'
+```
+
+| Edition | |
+| - | - |
+| the site, the EPUB | the MathML; an EPUB chapter holding some is marked `properties="mathml"` |
+| the printable book | the TeX source in monospace |
+| the search index | nothing: maths is left out |
+
+Every call is `katex -F mathml -e 1000 -s 100` (`-d` for display maths): a
+runaway macro is an error rather than a hang, and no size above 100 em.
+`--trust` is never passed, so `\href` and the other commands that write HTML are
+refused. Each distinct formula is typeset once, so the book is the same at any
+`--jobs`.
+
+Needs `katex` (`npm install -g katex`, checked with 0.19.1) and the `mathml`
+feature; a book with no maths runs no `katex`. `scripts/check-katex.sh` builds
+`examples/katex` with the real `katex` and checks every edition.
+
+### `grimoire-mermaid`
+
+It draws a book's `mermaid` fences as pictures while the book is built: an SVG
+for the site and the EPUB, a PNG for the printable book, and no reader's
+browser runs JavaScript. A fence becomes a paragraph holding only the picture:
+
+```markdown
+![From Markdown to a book](_generated/mermaid/6b79d22118f154bc.svg)
+```
+
+The alt text is the diagram's `accTitle:`, or "Diagram". A file is named after
+a hash of the diagram, the renderer and its version, and the settings that change
+the picture, so the same diagram twice is drawn once and a rebuild writes the
+same names. A fence inside a block quote stays code.
+
+```toml
+[preprocessor.mermaid]
+renderer = "merman"   # or "mmdr"
+program = ""          # the renderer's path, when it is not on PATH
+theme = "neutral"     # handed to the renderer: neutral, default, dark, forest, ...
+font = ""             # merman only: a font file; default the file fc-match names for DejaVu Sans
+png = true            # false: SVG only, for a book without a PDF
+scale = 2             # the PNG's size against the diagram's own, above 0 and at most 8
+jobs = 0              # renders at a time; 0 is one per CPU
+```
+
+At `scale = 2`, `[pdf] imageDpi = 192` prints the PNG at its own size. A diagram
+over 256 KiB, or a rendered file over 16 MiB, throws `"limit"`.
+
+Needs a renderer, [`merman-cli`](https://github.com/Latias94/merman) (checked
+with 0.10.0; `fc-match` finds its default font) or
+[`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer) (checked with 0.3.1),
+and the `files` feature; a book with no `mermaid` fence runs none.
+`scripts/check-mermaid.sh` builds `examples/mermaid` with the real renderer and
+checks every edition.
 
 ### `grimoire-sitemap`
 
@@ -589,16 +682,21 @@ usable as a directory name.
 ### The plugin kit
 
 A plugin written in Jennifer does not have to write any of the above itself.
-Grimoire ships `src/pluginkit.j`, the module its own plugins are built on. It is
-one file that imports only the standard library, so a plugin copies it into its
-own `src/` from the Grimoire release it needs (0.5.0 or later) and imports the
-copy. Refresh the copy when a later release changes it; the version a plugin
-needs is the one its request checks name. Depending on the whole
-`@jennifer/grimoire` deck would vendor all of Grimoire into every plugin, so
-that is not the way; a deck holding only the kit is planned.
+The kit Grimoire's own plugins are built on is the
+[`@jennifer/plugins`](https://github.com/jennifer-language/shared-plugins) deck.
+It is not in the registry: a plugin takes it from its repository, and
+`camcorder.lock` pins the commit.
+
+```toml
+[decks]
+"@jennifer/plugins" = "^0.1.0"
+
+[sources]
+"@jennifer/plugins" = "https://git.jennifer-lang.dev/jennifer-language/shared-plugins.git"
+```
 
 ```jennifer
-import "./pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 
 # What Grimoire calls in-process.
 export func reply(request as string) as string {
@@ -614,12 +712,9 @@ export func run(request as string) as int {
 }
 ```
 
-The plugins that ship import it as `../src/pluginkit.j`, since `plugins/` and
-`src/` lie side by side in every install. Errors are `Error` values of kind
-`"plugin"`, or `"limit"` for a reached cap.
-
-Bounded concurrent work is in a second file, `src/pluginwork.j`, copied the same
-way when a plugin needs it.
+Errors are `Error` values of kind `"plugin"`, or `"limit"` for a reached cap.
+Bounded concurrent work is in a second module of the deck,
+`@jennifer/plugins/pluginwork.j`.
 
 | Function | |
 | - | - |
@@ -725,8 +820,8 @@ src/NAME_test.j       the white-box overlay
 deck.toml             the manifest, if you publish it with jvc
 ```
 
-A plugin built on the [plugin kit](#the-plugin-kit) keeps its copy at
-`src/pluginkit.j`, beside its own module.
+A plugin built on the [plugin kit](#the-plugin-kit) declares
+`@jennifer/plugins` in `deck.toml`; `jvc install` vendors it into `vendor/`.
 
 That layout is also a Jennifer **app**, which is how
 [jvc](https://github.com/jennifer-language/jvc) installs a program: an unscoped

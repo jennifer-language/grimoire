@@ -35,7 +35,7 @@ use lists;
 use regex;
 
 import "http.j" as http;
-import "../src/pluginkit.j" as kit;
+import "@jennifer/plugins/pluginkit.j" as kit;
 
 # `href` and `src` both point at something that has to be there: a chapter, a
 # stylesheet, a picture.

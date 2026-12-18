@@ -16,7 +16,7 @@ out = "site"
 
 [html]
 # Any of the built-in themes; run `grimoire themes` for the list.
-theme = "nordic"
+theme = "obsidian"
 # The colour mode a first-time reader gets: auto, light, or dark.
 mode = "auto"
 tocDepth = 3

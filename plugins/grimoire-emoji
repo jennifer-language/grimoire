@@ -13,6 +13,6 @@
 use io;
 use strings;
 
-import "./emoji.j" as emoji;
+import "@jennifer/plugins/emoji.j" as emoji;
 
 exit emoji.run(strings.join(io.readLines(), "\n"));

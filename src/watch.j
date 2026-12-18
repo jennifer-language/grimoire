@@ -19,7 +19,8 @@
  * that report over one channel: a change to rebuild for, or the server's exit
  * status. A rebuild can load a module plugin, and the interpreter reads a
  * `spawn` that could reach that as one that re-enters the program, which costs
- * every build of the run its read-only parameter borrow (see `pluginwork.j`).
+ * every build of the run its read-only parameter borrow (see
+ * `@jennifer/plugins/pluginwork.j`).
  * @module watch
  * @author mplx <jennifer@mplx.dev>
  * @license LGPL-3.0-only

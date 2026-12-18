@@ -29,15 +29,13 @@ src/
   search.j          the search index
   agents.j          llms.txt and the JSON index, for a reader that is a program
   plugin.j          the plugin contract: load a module or run a program over the book
-  pluginkit.j       the plugin side of it, for every plugin written in Jennifer
-  pluginwork.j      bounded concurrent work for plugins, apart from the kit
   mathml.j          MathML in a chapter, for the site, the EPUB, print and search
   pdfbook.j         the printable build
   serve.j           the local preview server
   util.j            slugs, paths, text helpers
   version.j         the version number, and the only copy of it in the sources
   *_test.j          one white-box test overlay per module, run by jennifer test
-plugins/            the twelve that ship, found by name beside Grimoire
+plugins/            the fourteen that ship, found by name beside Grimoire
   grimoire-NAME     the launcher: read stdin, run the module, exit its status
   NAME.j            the module, where the work is; Grimoire loads it and calls reply
   NAME_test.j       its overlay, run by scripts/test.sh with the rest
@@ -70,7 +68,8 @@ Three of those are new enough to be worth a sentence each.
 
 **`plugins/`** is what an install carries beside the launcher, and what a bare
 table name in `grimoire.toml` resolves against before `PATH` is consulted.
-All twelve are a launcher, a module and an overlay each, with no exceptions.
+All fourteen are a launcher and a module, the module beside the launcher for a
+renderer and in the `@jennifer/plugins` deck for a preprocessor.
 
 **`plugins-src/`** is a hole in the container build context, not a source
 directory: whatever is in it is copied to `/opt/grimoire-plugins` in the image,
@@ -393,28 +392,42 @@ would mean Grimoire laying the book out page by page itself.
 
 ## The plugins that ship
 
-`plugins/` holds twelve: a launcher, the module beside it, and a test overlay
-for that module, each with a book of its own under `examples/`. Grimoire loads
+Fourteen ship, each a launcher in `plugins/` with a book of its own under
+`examples/`. A renderer's module and its test overlay are beside its launcher;
+the nine preprocessors' modules, and their tests, are in the
+`@jennifer/plugins` deck (`shared-plugins`), which Cantrip vendors too, so the
+launcher imports `@jennifer/plugins/NAME.j`. Grimoire loads
 the module and calls its `reply` with the same JSON request a third-party
 plugin gets, and reads the same reply back; the launcher runs the same module
-as a program for any other host. Shipping them in-tree is how they are
-distributed, not a shortcut around the extension point, and `scripts/test.sh`
-and the pipeline treat them as Grimoire's own code, because they are released
-together and break together.
+as a program for any other host. Shipping them with Grimoire is how they are
+distributed, not a shortcut around the extension point: `scripts/test.sh` and
+the pipeline test the renderers as Grimoire's own code, the deck's gate tests
+the preprocessors, and every example book under `examples/` is built against
+both.
 
-What they share is `src/pluginkit.j`, which each imports as
-`../src/pluginkit.j`: reading and checking the request, the replies, errors,
-typed settings, CommonMark fences, running other programs, and the `run`
-wrapper a launcher exits through. Grimoire's own
-`plugin.j` takes the api version, the feature list and its `PATH` lookup from
-it too, so the two ends of the contract cannot drift apart. The kit imports only
-the standard library, because a plugin published on its own carries a copy of
-that one file, which has to work alone; that is why `plugin.j` imports the kit
-and never the other way round.
+What they share is the plugin kit, `@jennifer/plugins/pluginkit.j`: reading
+and checking the request, the replies, errors, typed settings, CommonMark
+fences, running other programs, and the `run` wrapper a launcher exits through.
+Grimoire's own `plugin.j` takes the api version, the feature list and its
+`PATH` lookup from it too, so the two ends of the contract cannot drift apart.
+The kit imports only the standard library, so it never depends back on
+Grimoire.
 
-A plugin that drives a program nobody has installed by default lives in its own
-repository instead, as a user plugin, because a plugin that is useless without
-a tool does not belong in an install that promises to need none. It is a
+| Decision | Why |
+| - | - |
+| The kit and the preprocessors are a deck, `shared-plugins` | Grimoire and Cantrip both host them and run the same preprocessors, a chapter or a slide. Before the deck, `grimoire-katex` and `grimoire-mermaid` were apps in their own repositories, each keeping a copy of the kit refreshed by script |
+| `katex` and `mermaid` ship too | Maths and diagrams are what a book or a talk most often needs beyond Markdown; shipped, they run in-process in both apps (and on `jennifer-tiny` in neither, since they start a program) |
+| One deck, not a kit deck and a preprocessors deck | An unpublished deck is pinned by commit, so the preprocessors cost no extra releases, and every consumer bumps one pin, as with `shared-themes` |
+| Not published, taken through `[sources]` | Like `@jennifer/themes`: a shared component of the official apps, which may not depend on a community deck |
+| The renderers stay in `plugins/` | They are about books (a sitemap, an EPUB, a feed, link checking, redirects); Cantrip refuses renderers |
+| The launchers stay in `plugins/` | A deck's `src/` holds modules only; `grimoire-NAME` is the program a host outside Grimoire runs |
+| A preprocessor imports the kit as `./pluginkit.j` | The vendored copy is one tree, so Grimoire's host and the preprocessors load the same kit file |
+
+Two of the shipped preprocessors drive a program Grimoire does not install:
+`katex` needs the `katex` command, `mermaid` a Mermaid renderer. Grimoire
+itself still needs none; a book that names one of them does, and the plugin
+says what to install when it is missing. Any other such plugin lives in its own
+repository, as a user plugin. It is a
 Jennifer *app* - `jvc app install <url>` puts the command where Grimoire looks -
 which is the same shape jvc itself ships in, and the reason is the same: a
 program is installed and run, a deck is vendored and imported.
@@ -505,7 +518,7 @@ The pipeline asserts its contents for that reason.
 
 ### The plugins the image carries
 
-The twelve that ship are in `plugins/`, copied into the image with the rest of
+The fourteen that ship are in `plugins/`, copied into the image with the rest of
 Grimoire and found by name. Nothing about the container enables them; a book's
 own table does, as everywhere else.
 
