@@ -52,7 +52,7 @@ export func record(
     heading as string,
     anchor as string,
     body as string,
-    bodyChars as int) {
+    bodyChars as int) as Record {
     return Record{
         path: $path,
         title: $title,
@@ -68,7 +68,7 @@ export func record(
  * @param records {list of Record} the indexed sections
  * @return {string} the JavaScript source for `assets/search-index.js`
  */
-export func script(records as list of Record) {
+export func script(records as list of Record) as string {
     def rows as list of list of string;
     for (def r in $records) {
         $rows[] = [$r.path, $r.title, $r.heading, $r.anchor, $r.body];

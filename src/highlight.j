@@ -88,7 +88,7 @@ def const JENNIFER_LANGS as list of string init ["jennifer", "j"];
  * @param lang {string} the fence's language tag
  * @return {bool} true when the block can be highlighted here
  */
-export func handles(lang as string) {
+export func handles(lang as string) as bool {
     return lists.contains(JENNIFER_LANGS, strings.lower(strings.trim($lang)));
 }
 
@@ -255,7 +255,7 @@ func scanNumber(cs as list of string, at as int) {
  * @param code {string} the source of one code block
  * @return {string} the highlighted HTML
  */
-export func render(code as string) {
+export func render(code as string) as string {
     def cs as list of string init strings.chars($code);
     def out as list of string;
     def n as int init len($cs);

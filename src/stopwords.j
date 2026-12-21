@@ -1457,7 +1457,7 @@ func catalog(tag as string) {
  * The languages there is a stop list for, English first.
  * @return {list of string} the language tags
  */
-export func names() {
+export func names() as list of string {
     return LANGUAGES;
 }
 
@@ -1467,7 +1467,7 @@ export func names() {
  * @param lang {string} the language tag from the configuration
  * @return {bool} whether the book's own language contributes a list
  */
-export func has(lang as string) {
+export func has(lang as string) as bool {
     return lists.contains(LANGUAGES, base($lang));
 }
 
@@ -1482,7 +1482,7 @@ export func has(lang as string) {
  * @param lang {string} the book's language tag, from `book.language`
  * @return {list of string} the stop words, in no particular order
  */
-export func forLanguage(lang as string) {
+export func forLanguage(lang as string) as list of string {
     def out as list of string init EN;
     for (def word in LITERALS) {
         $out[] = $word;

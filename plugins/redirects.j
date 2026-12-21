@@ -76,7 +76,7 @@ func segments(p as string) {
  * @param target {string} the file it points at
  * @return {string} the target, relative to the file the link is in
  */
-export func relativeTo(from as string, target as string) {
+export func relativeTo(from as string, target as string) as string {
     if (strings.contains($target, "://") or strings.startsWith($target, "/") or
         strings.startsWith($target, "#")) {
         return $target;
@@ -110,7 +110,7 @@ export func relativeTo(from as string, target as string) {
  * @param language {string} the book's language, for the `lang` attribute
  * @return {string} the HTML file
  */
-export func stub(move as Move, language as string) {
+export func stub(move as Move, language as string) as string {
     def href as string init html.escape(html.safeUrl(relativeTo($move.from, $move.target)));
     return '<!doctype html>' + "\n" +
         '<html lang="' + html.escape($language) + '">' + "\n" +
@@ -135,7 +135,7 @@ export func stub(move as Move, language as string) {
  * @param req {json.Value} the decoded request
  * @return {list of Move} the redirects to write
  */
-export func moves(req as json.Value) {
+export func moves(req as json.Value) as list of Move {
     def out as list of Move;
     for (def key in lists.sort(kit.settingKeys($req))) {
         def at as string init "/plugin/settings/" + kit.pointerKey($key);
@@ -204,7 +204,7 @@ func refusal(out as string, from as string, written as map of string to int) {
  * @return {list of string} the reply, as two lists: written, then warnings
  * @throws {Error} kind "plugin" when a redirect is not a pair of paths
  */
-export func write(req as json.Value) {
+export func write(req as json.Value) as list of string {
     def out as string init json.asString($req, "/book/out");
     def language as string init json.asString($req, "/book/language");
     def written as list of string;

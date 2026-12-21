@@ -605,7 +605,7 @@ def const RUNTIME_JS as string init '/* grimoire runtime - no dependencies, work
  * The client-side runtime, for `assets/grimoire.js`.
  * @return {string} the JavaScript source
  */
-export func runtime() {
+export func runtime() as string {
     return RUNTIME_JS;
 }
 
@@ -627,7 +627,7 @@ export func runtime() {
  * @param pollMs {int} how often to ask
  * @return {string} the JavaScript source
  */
-export func liveReload(endpoint as string, pollMs as int) {
+export func liveReload(endpoint as string, pollMs as int) as string {
     return '(function(){var last=null;setInterval(function(){' +
         'fetch("' + $endpoint + '",{cache:"no-store"}).then(function(r){return r.text();})' +
         '.then(function(v){if(!v){return;}if(last===null){last=v;return;}' +
@@ -643,7 +643,7 @@ export func liveReload(endpoint as string, pollMs as int) {
  * @param deflt {string} the configured default mode: "auto", "light", or "dark"
  * @return {string} the JavaScript source
  */
-export func boot(deflt as string) {
+export func boot(deflt as string) as string {
     def fallback as string init $deflt;
     if ($fallback != "light" and $fallback != "dark") {
         $fallback = "auto";

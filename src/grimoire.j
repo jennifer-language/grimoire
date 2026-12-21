@@ -744,7 +744,7 @@ func dispatch(r as args.Result, appDir as string) {
  * @param argv {list of string} the command line, program name first
  * @return {int} the process exit status
  */
-export func run(appDir as string, argv as list of string) {
+export func run(appDir as string, argv as list of string) as int {
     try {
         def result as args.Result init args.parse(parser(), $argv);
         if ($result.done) {

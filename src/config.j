@@ -244,7 +244,7 @@ def const MAX_DPI as int init 2400;
  * theme, a three-level page contents, search on, and the PDF off.
  * @return {Config} the defaults
  */
-export func defaults() {
+export func defaults() as Config {
     return Config{
         title: "Documentation",
         description: "",
@@ -401,7 +401,7 @@ func keyOf(ptr as string) {
  * @param message {string} what is wrong with it
  * @throws {Error} kind "config"
  */
-export func refuse(file as string, key as string, message as string) {
+export func refuse(file as string, key as string, message as string) as null {
     def text as string init $file + ": " + $message;
     if ($key != "") {
         $text = $file + ": `" + $key + "` " + $message;
@@ -689,7 +689,7 @@ func pluginsAt(src as Source, section as string) {
  * @param c {Config} the book configuration
  * @return {string} the directory
  */
-export func contentDir(c as Config) {
+export func contentDir(c as Config) as string {
     if ($c.contentDir == "") {
         return $c.srcDir;
     }
@@ -701,7 +701,7 @@ export func contentDir(c as Config) {
  * `src`: `_generated`.
  * @return {string} the directory name
  */
-export func generatedName() {
+export func generatedName() as string {
     return kit.generatedName();
 }
 
@@ -714,7 +714,7 @@ export func generatedName() {
  * @param c {Config} the book configuration
  * @return {string} the directory, or ""
  */
-export func generatedDir(c as Config) {
+export func generatedDir(c as Config) as string {
     if ($c.contentDir == "" or $c.contentDir == $c.srcDir) {
         return "";
     }
@@ -881,7 +881,7 @@ export func validPosition(value as string) as bool {
  * @param c {Config} the configuration
  * @return {bool} true when the sidebar is shown
  */
-export func showsNav(c as Config) {
+export func showsNav(c as Config) as bool {
     return $c.navPosition != "off";
 }
 
@@ -892,7 +892,7 @@ export func showsNav(c as Config) {
  * @param c {Config} the configuration
  * @return {bool} true when the contents column is shown
  */
-export func showsToc(c as Config) {
+export func showsToc(c as Config) as bool {
     return $c.tocPosition != "off";
 }
 
@@ -907,7 +907,7 @@ export func showsToc(c as Config) {
  * @param c {Config} the configuration
  * @return {bool} true when highlight.js should be loaded
  */
-export func usesHighlightJs(c as Config) {
+export func usesHighlightJs(c as Config) as bool {
     return $c.highlight and $c.highlightJs and $c.highlightCdn != "";
 }
 
@@ -917,7 +917,7 @@ export func usesHighlightJs(c as Config) {
  * @param c {Config} the configuration
  * @return {bool} true when the two settings disagree
  */
-export func highlightJsIgnored(c as Config) {
+export func highlightJsIgnored(c as Config) as bool {
     return $c.highlightJs and not $c.highlight;
 }
 
@@ -928,7 +928,7 @@ export func highlightJsIgnored(c as Config) {
  * @param c {Config} the configuration
  * @return {string} the joined author list
  */
-export func authorLine(c as Config) {
+export func authorLine(c as Config) as string {
     return strings.join($c.authors, ", ");
 }
 
@@ -941,7 +941,7 @@ export func authorLine(c as Config) {
  * @param c {Config} the configuration
  * @return {string} the labelled author line
  */
-export func authorCredit(c as Config) {
+export func authorCredit(c as Config) as string {
     def names as string init authorLine($c);
     if ($names == "") {
         return "";

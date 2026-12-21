@@ -317,7 +317,7 @@ func sanitizeLine(line as string) {
  * @param text {string} the text to sanitise
  * @return {string} text the standard-14 fonts can encode
  */
-export func sanitize(text as string) {
+export func sanitize(text as string) as string {
     if (encodable($text)) {
         return $text;
     }
@@ -487,7 +487,7 @@ func printLinks(line as string) {
  *     and without a trailing slash (`""` to leave image targets alone)
  * @return {string} the rewritten line
  */
-export func printLine(line as string, dir as string) {
+export func printLine(line as string, dir as string) as string {
     def parts as list of string init codeSplit($line);
     for (def i in 0..len($parts)) {
         if ($i % 2 == 0) {
@@ -760,7 +760,7 @@ export def struct Piece {
  * @param entries {list of summary.Entry} the book outline
  * @return {list of Piece} the cover, the part headings and the chapters, in order
  */
-export func combine(c as config.Config, entries as list of summary.Entry) {
+export func combine(c as config.Config, entries as list of summary.Entry) as list of Piece {
     def out as list of Piece;
     if ($c.pdfTitlePage) {
         $out[] = Piece{src: "", text: sanitize(cover($c))};
@@ -859,7 +859,7 @@ func parsePiece(p as Piece) {
  * @throws {Error} kind "limit" when one piece is past a `markdown.parse` cap, or
  *     "markdown"; either names the chapter
  */
-export func parseBook(pieces as list of Piece) {
+export func parseBook(pieces as list of Piece) as doctree.Node {
     def blocks as list of doctree.Node;
     for (def p in $pieces) {
         def tree as doctree.Node init parsePiece($p);
@@ -908,7 +908,7 @@ func tintOf(hex as string, percent as int) {
  * @param c {config.Config} the book configuration
  * @return {doctree.PdfOptions} the layout options
  */
-export func pdfOptions(c as config.Config) {
+export func pdfOptions(c as config.Config) as doctree.PdfOptions {
     return options($c);
 }
 
@@ -1235,7 +1235,7 @@ func refuseImage(chapter as string, url as string, why as string) {
  * @throws {Error} kind "markdown" or "pdf" when a document cannot be laid out,
  *     "limit" when a chapter or the whole book is past a module's cap
  */
-export func render(c as config.Config, entries as list of summary.Entry) {
+export func render(c as config.Config, entries as list of summary.Entry) as bytes {
     def pieces as list of Piece init combine($c, $entries);
     def opts as doctree.PdfOptions init options($c);
     $opts.images = pictures($c, $pieces);

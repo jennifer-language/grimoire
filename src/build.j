@@ -1257,7 +1257,10 @@ func assignWork(c as config.Config, pages as list of summary.Entry, jobs as int)
  * @param jobs {int} how many workers to split across
  * @return {list of list of int} each worker's chapter indices
  */
-export func assignment(c as config.Config, pages as list of summary.Entry, jobs as int) {
+export func assignment(
+    c as config.Config,
+    pages as list of summary.Entry,
+    jobs as int) as list of list of int {
     return assignWork($c, $pages, $jobs);
 }
 
@@ -1268,7 +1271,9 @@ export func assignment(c as config.Config, pages as list of summary.Entry, jobs 
  * @param entries {list of summary.Entry} the outline
  * @return {list of summary.Entry} the renderable chapters
  */
-export func resolvedPages(c as config.Config, entries as list of summary.Entry) {
+export func resolvedPages(
+    c as config.Config,
+    entries as list of summary.Entry) as list of summary.Entry {
     return resolvePages($c, $entries);
 }
 
@@ -1458,7 +1463,7 @@ func buildWarnings(c as config.Config) {
  *   kind "grimoire" listing every broken in-page link (`file:line:col: #id -> ...`),
  *   once every chapter is rendered
  */
-export func run(c as config.Config) {
+export func run(c as config.Config) as Report {
     if (not fs.isDir($c.srcDir)) {
         throw Error{
             kind: "grimoire",
@@ -1590,7 +1595,7 @@ export func run(c as config.Config) {
  * @return {int} the size of the written PDF, in bytes
  * @throws {Error} when the document cannot be laid out
  */
-export func writePdf(c as config.Config, entries as list of summary.Entry) {
+export func writePdf(c as config.Config, entries as list of summary.Entry) as int {
     # `grimoire pdf` builds the same book as `grimoire build`, so the chapters
     # reach the layout through the same preprocessors.
     $c.contentDir = plugin.preprocess($c, $entries, requirePages($c, $entries));
@@ -1618,6 +1623,6 @@ func layoutPdf(c as config.Config, entries as list of summary.Entry) {
  * @param c {config.Config} the book configuration
  * @return {list of summary.Entry} the outline
  */
-export func outline(c as config.Config) {
+export func outline(c as config.Config) as list of summary.Entry {
     return summary.load($c.srcDir);
 }

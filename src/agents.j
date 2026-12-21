@@ -54,7 +54,7 @@ def const DEFAULT_SECTION as string init "Chapters";
  * The path of the JSON index, relative to the site root.
  * @return {string} the path
  */
-export func indexFile() {
+export func indexFile() as string {
     return INDEX_FILE;
 }
 
@@ -62,7 +62,7 @@ export func indexFile() {
  * The path of the `llms.txt` file, relative to the site root.
  * @return {string} the path
  */
-export func llmsFile() {
+export func llmsFile() as string {
     return LLMS_FILE;
 }
 
@@ -104,7 +104,7 @@ def struct Index {
  * @param records {list of search.Record} the indexed sections, in outline order
  * @return {string} the JSON document
  */
-export func index(c as config.Config, records as list of search.Record) {
+export func index(c as config.Config, records as list of search.Record) as string {
     def sections as list of Section;
     for (def r in $records) {
         $sections[] = Section{
@@ -168,7 +168,7 @@ func summaryLine(text as string) {
 export func llms(
     c as config.Config,
     entries as list of summary.Entry,
-    pages as list of summary.Entry) {
+    pages as list of summary.Entry) as string {
     def wrote as map of string to int;
     for (def p in $pages) {
         $wrote[$p.out] = 1;

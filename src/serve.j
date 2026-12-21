@@ -196,7 +196,7 @@ func displayUrl(addr as string) {
  * @return {int} the process exit status
  * @throws {Error} kind "httpd" when the address cannot be bound
  */
-export func run(root as string, addr as string, live as bool) {
+export func run(root as string, addr as string, live as bool) as int {
     def srv as httpd.Server init httpd.listen($addr);
     io.printf("serving %s/ at %s (ctrl-c to stop)\n", $root, displayUrl($addr));
     def workers as list of task of int;

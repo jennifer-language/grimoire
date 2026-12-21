@@ -45,7 +45,7 @@ def const SITEMAP_NS as string init "http://www.sitemaps.org/schemas/sitemap/0.9
  * @param page {string} the page's path inside the site
  * @return {string} the absolute URL
  */
-export func join(base as string, page as string) {
+export func join(base as string, page as string) as string {
     if (strings.endsWith($base, "/")) {
         return $base + $page;
     }
@@ -61,7 +61,7 @@ export func join(base as string, page as string) {
  * @param base {string} the configured base URL
  * @return {list of string} the URLs to list
  */
-export func urls(req as json.Value, base as string) {
+export func urls(req as json.Value, base as string) as list of string {
     def out as list of string;
     for (def i in 0..json.length($req, "/entries")) {
         def at as string init "/entries/" + convert.toString($i);
@@ -82,7 +82,7 @@ export func urls(req as json.Value, base as string) {
  * @param urls {list of string} the absolute URLs, in order
  * @return {string} the `sitemap.xml` document
  */
-export func document(urls as list of string) {
+export func document(urls as list of string) as string {
     def root as xml.Value init xml.setAttr(xml.element("urlset"), "xmlns", SITEMAP_NS);
     for (def href in $urls) {
         def entry as xml.Value init xml.append(
@@ -98,7 +98,7 @@ export func document(urls as list of string) {
  * @param base {string} the configured base URL
  * @return {string} the file
  */
-export func robotsTxt(base as string) {
+export func robotsTxt(base as string) as string {
     return "User-agent: *\nAllow: /\nSitemap: " + join($base, "sitemap.xml") + "\n";
 }
 
@@ -108,7 +108,7 @@ export func robotsTxt(base as string) {
  * @param base {string} the configured base URL
  * @return {list of string} what was written, in the order it was written
  */
-export func write(req as json.Value, base as string) {
+export func write(req as json.Value, base as string) as list of string {
     def site as string init json.asString($req, "/book/out");
     fs.writeString(path.join($site, "sitemap.xml"), document(urls($req, $base)));
     def out as list of string init ["sitemap.xml"];

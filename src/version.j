@@ -33,7 +33,7 @@ def const NUMBER as string init "0.11.0";
  * The version on its own, as `deck.toml` and a release tag spell it.
  * @return {string} a dotted SemVer number, with no leading "v"
  */
-export func number() {
+export func number() as string {
     return NUMBER;
 }
 
@@ -42,6 +42,6 @@ export func number() {
  * is the form a reader quotes back in a bug report.
  * @return {string} the command name and its version
  */
-export func line() {
+export func line() as string {
     return "grimoire " + NUMBER;
 }

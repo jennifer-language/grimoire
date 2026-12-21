@@ -251,7 +251,7 @@ export func run(c as config.Config, configPath as string, addr as string, live a
  * @param live {bool} whether the pages served carry the reload script
  * @return {string} the notice
  */
-export func notice(c as config.Config, live as bool) {
+export func notice(c as config.Config, live as bool) as string {
     if ($live) {
         return "watching " + $c.srcDir + "/ for changes (the page reloads itself)";
     }

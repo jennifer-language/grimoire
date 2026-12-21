@@ -29,7 +29,7 @@ def const ASCII_MAX as int init 127;
  * @param url {string} the raw link target
  * @return {bool} true when the target is external
  */
-export func isExternal(url as string) {
+export func isExternal(url as string) as bool {
     return strings.contains($url, "://") or strings.startsWith($url, "//") or
         strings.startsWith($url, "mailto:") or strings.startsWith($url, "tel:");
 }
@@ -52,7 +52,7 @@ export func isExternal(url as string) {
  * @param text {string} the heading's flattened text
  * @return {string} the slug
  */
-export func slugify(text as string) {
+export func slugify(text as string) as string {
     def lowered as string init strings.lower(strings.fold($text));
     def out as list of string;
     for (def ch in strings.chars($lowered)) {
@@ -79,7 +79,7 @@ export func slugify(text as string) {
  * @param slug {string} the candidate slug
  * @return {string} a slug not yet present in `seen`
  */
-export func uniqueSlug(seen as map of string to int, slug as string) {
+export func uniqueSlug(seen as map of string to int, slug as string) as string {
     if (not maps.has($seen, $slug)) {
         return $slug;
     }
@@ -95,7 +95,7 @@ export func uniqueSlug(seen as map of string to int, slug as string) {
  * @param base {string} the undisambiguated slug
  * @return {map of string to int} the updated counter map
  */
-export func remember(seen as map of string to int, base as string) {
+export func remember(seen as map of string to int, base as string) as map of string to int {
     def out as map of string to int init $seen;
     if (maps.has($out, $base)) {
         $out[$base] = $out[$base] + 1;
@@ -112,7 +112,7 @@ export func remember(seen as map of string to int, base as string) {
  * @param src {string} the source path, relative to the source root
  * @return {string} the output path, relative to the output root
  */
-export func htmlPath(src as string) {
+export func htmlPath(src as string) as string {
     def p as string init strings.replace($src, "\\", "/");
     def cut as int init len($p) - 3;
     if (strings.endsWith(strings.lower($p), ".md")) {
@@ -131,7 +131,7 @@ export func htmlPath(src as string) {
  * @param path {string} a site-relative path
  * @return {int} the directory depth
  */
-export func depthOf(path as string) {
+export func depthOf(path as string) as int {
     def n as int init 0;
     for (def ch in strings.chars($path)) {
         if ($ch == "/") {
@@ -147,7 +147,7 @@ export func depthOf(path as string) {
  * @param depth {int} the page's directory depth
  * @return {string} the relative prefix
  */
-export func relPrefix(depth as int) {
+export func relPrefix(depth as int) as string {
     def out as string init "";
     for (def i in 0..$depth) {
         $out = $out + "../";
@@ -161,7 +161,7 @@ export func relPrefix(depth as int) {
  * @param path {string} the path to clean
  * @return {string} the cleaned path
  */
-export func cleanPath(path as string) {
+export func cleanPath(path as string) as string {
     def parts as list of string;
     for (def seg in strings.split(strings.replace($path, "\\", "/"), "/")) {
         if ($seg == "" or $seg == ".") {
@@ -210,7 +210,7 @@ export func relativeTo(root as string, target as string) as string {
  * @param path {string} a site-relative path
  * @return {string} the directory part
  */
-export func dirOf(path as string) {
+export func dirOf(path as string) as string {
     def idx as int init -1;
     def i as int init 0;
     for (def ch in strings.chars($path)) {
@@ -231,7 +231,7 @@ export func dirOf(path as string) {
  * @param url {string} the raw link target
  * @return {list of string} the target and its fragment
  */
-export func splitFragment(url as string) {
+export func splitFragment(url as string) as list of string {
     def at as int init strings.indexOf($url, "#");
     if ($at < 0) {
         return [$url, ""];
@@ -245,7 +245,7 @@ export func splitFragment(url as string) {
  * @param s {string} the text to squeeze
  * @return {string} the squeezed text
  */
-export func squeeze(s as string) {
+export func squeeze(s as string) as string {
     # Whole-string library calls, not a per-rune loop: this runs over every block
     # of every chapter, and appending a rune at a time to a Jennifer string copies
     # the string each pass - quadratic on exactly the long inputs that matter.
@@ -269,7 +269,7 @@ export func squeeze(s as string) {
  * @param limit {int} the maximum rune count
  * @return {string} the truncated text
  */
-export func truncate(s as string, limit as int) {
+export func truncate(s as string, limit as int) as string {
     if (len($s) <= $limit) {
         return $s;
     }
@@ -294,7 +294,7 @@ export func truncate(s as string, limit as int) {
  * @param md {string} the Markdown source
  * @return {string} the source without whole-line HTML comments
  */
-export func stripComments(md as string) {
+export func stripComments(md as string) as string {
     def out as list of string;
     def inside as bool init false;
     for (def line in strings.split($md, "\n")) {
@@ -324,7 +324,7 @@ export func stripComments(md as string) {
  * @param line {string} the trimmed line
  * @return {bool} true when the line is a thematic break
  */
-export func isThematicBreak(line as string) {
+export func isThematicBreak(line as string) as bool {
     def marker as string init "";
     def count as int init 0;
     for (def ch in strings.chars($line)) {

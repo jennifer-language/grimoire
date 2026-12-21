@@ -622,7 +622,7 @@ func navXhtml(lang as string, title as string, entries as json.Value) {
  * @param text {string} the heading text
  * @return {string} the id
  */
-export func slugify(text as string) {
+export func slugify(text as string) as string {
     def lowered as string init strings.lower(strings.fold($text));
     def out as list of string;
     for (def ch in strings.chars($lowered)) {
@@ -665,7 +665,7 @@ func squeeze(s as string) {
  * @param md {string} the chapter's Markdown
  * @return {string} the rendered XHTML
  */
-export func chapterXhtml(md as string) {
+export func chapterXhtml(md as string) as string {
     return chapterParts($md).body;
 }
 
@@ -801,7 +801,7 @@ func titlesOf(req as json.Value) {
  * @return {bytes} the archive
  * @throws {Error} kind "plugin" when a configured cover or stylesheet is missing
  */
-export func epubFor(req as json.Value) {
+export func epubFor(req as json.Value) as bytes {
     def root as string init json.asString($req, "/book/src");
     # `book.generated` arrived with the `files` feature; an older Grimoire sends
     # neither, and its books have no generated pictures to carry.

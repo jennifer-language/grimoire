@@ -113,7 +113,7 @@ export def struct Brand {
  * The default mark: no logo configured.
  * @return {Brand} an empty brand
  */
-export func noBrand() {
+export func noBrand() as Brand {
     return Brand{svg: "", image: "", favicon: ""};
 }
 
@@ -122,7 +122,7 @@ export func noBrand() {
  * @param svg {string} the SVG element source
  * @return {Brand} the brand
  */
-export func svgBrand(svg as string) {
+export func svgBrand(svg as string) as Brand {
     return Brand{svg: $svg, image: "", favicon: ""};
 }
 
@@ -132,7 +132,7 @@ export func svgBrand(svg as string) {
  * @param image {string} the image path or URL
  * @return {Brand} the brand
  */
-export func imageBrand(image as string) {
+export func imageBrand(image as string) as Brand {
     return Brand{svg: "", image: $image, favicon: ""};
 }
 
@@ -185,7 +185,7 @@ export def struct NavItem {
  * @param numbers {bool} whether to show section numbers
  * @return {list of NavItem} the pre-rendered rows
  */
-export func navItems(entries as list of summary.Entry, numbers as bool) {
+export func navItems(entries as list of summary.Entry, numbers as bool) as list of NavItem {
     def out as list of NavItem;
     for (def e in $entries) {
         def label as string init "";
@@ -231,7 +231,7 @@ func navRow(item as NavItem, current as string, root as string) {
  * @param root {string} the `../` prefix back to the site root
  * @return {string} the navigation HTML
  */
-export func navHtml(items as list of NavItem, current as string, root as string) {
+export func navHtml(items as list of NavItem, current as string, root as string) as string {
     def rows as list of string;
     for (def item in $items) {
         $rows[] = navRow($item, $current, $root);
@@ -494,7 +494,7 @@ func runtimeStrings(c as config.Config) {
  * @param b {Brand} the brand: the mark beside the title, and the favicon
  * @return {string} the complete HTML document
  */
-export func page(c as config.Config, v as View, nav as string, b as Brand) {
+export func page(c as config.Config, v as View, nav as string, b as Brand) as string {
     def out as list of string;
     $out[] = head($c, $v, $b);
     $out[] = "<body>";

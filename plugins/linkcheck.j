@@ -184,7 +184,7 @@ func deadReason(page as string, dir as string, url as string, own as string) {
  * @return {list of string} the findings, empty when every link resolves
  * @throws {Error} kind "plugin" when there is no site at that path
  */
-export func check(site as string, external as bool) {
+export func check(site as string, external as bool) as list of string {
     if (not fs.isDir($site)) {
         kit.fail("no site at " + $site);
     }

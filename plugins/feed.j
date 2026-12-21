@@ -124,7 +124,7 @@ func isCheckout(dir as string) {
  * @return {string} the feed XML, or "" when the reply should be a warning
  * @throws {Error} kind "plugin" when the request is not one this can answer
  */
-export func feedFor(req as json.Value) {
+export func feedFor(req as json.Value) as string {
     def base as string init kit.settingText($req, "baseUrl", "");
     if ($base == "") {
         return "";

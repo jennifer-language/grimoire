@@ -239,7 +239,7 @@ func renderSpan(n as doctree.Node) {
  * @param text {string} the Markdown fragment
  * @return {string} the inline HTML
  */
-export func inline(text as string) {
+export func inline(text as string) as string {
     def doc as doctree.Node init markdown.parse($text);
     def kids as list of doctree.Node init doctree.children($doc);
     # A title is inline text, and `markdown.parse` reads blocks. When it made
@@ -784,7 +784,7 @@ func issueOrder(i as doctree.LinkIssue) as int {
  * @throws {Error} kind "limit" when the document is too deep or too large, kind
  *   "grimoire" when two headings name the same id
  */
-export func render(md as string, highlighting as bool, rawHtml as bool) {
+export func render(md as string, highlighting as bool, rawHtml as bool) as Rendered {
     def doc as doctree.Node init markdown.parse($md);
     def out as list of string;
     def headings as list of Heading;
@@ -883,7 +883,7 @@ export func render(md as string, highlighting as bool, rawHtml as bool) {
  * @param maxLevel {int} the deepest level to include
  * @return {string} the list HTML, or "" when there is nothing worth listing
  */
-export func tocHtml(headings as list of Heading, maxLevel as int) {
+export func tocHtml(headings as list of Heading, maxLevel as int) as string {
     def rows as list of string;
     for (def h in $headings) {
         if ($h.level < 2 or $h.level > $maxLevel) {

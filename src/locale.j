@@ -406,7 +406,7 @@ func base(lang as string) {
  * The languages Grimoire's own strings are translated into, English first.
  * @return {list of string} the language tags
  */
-export func names() {
+export func names() as list of string {
     return LANGUAGES;
 }
 
@@ -416,7 +416,7 @@ export func names() {
  * @param lang {string} the language tag from the configuration
  * @return {bool} whether a catalog will be found
  */
-export func has(lang as string) {
+export func has(lang as string) as bool {
     return lists.contains(LANGUAGES, base($lang));
 }
 
@@ -431,7 +431,7 @@ export func has(lang as string) {
  * @param lang {string} the language tag to render the interface in
  * @return {null}
  */
-export func install(lang as string) {
+export func install(lang as string) as null {
     intl.load("en", EN);
     intl.load("de", DE);
     intl.load("es", ES);
@@ -467,7 +467,7 @@ def const ADMONITIONS as map of string to string init {
  * @param kind {string} the admonition kind, as `doctree.attr(n, "kind")` gives it
  * @return {string} the label
  */
-export func admonitionLabel(kind as string) {
+export func admonitionLabel(kind as string) as string {
     if (not maps.has(ADMONITIONS, $kind)) {
         return $kind;
     }
@@ -479,7 +479,7 @@ export func admonitionLabel(kind as string) {
  * the printable book calls a callout what the site calls it.
  * @return {map of string to string} the labels in the selected language
  */
-export func admonitionLabels() {
+export func admonitionLabels() as map of string to string {
     def out as map of string to string;
     for (def kind in maps.keys(ADMONITIONS)) {
         $out[$kind] = intl.tr(ADMONITIONS[$kind]);
@@ -497,6 +497,6 @@ export func admonitionLabels() {
  * @param key {string} the catalog key
  * @return {string} the translated string
  */
-export func tr(key as string) {
+export func tr(key as string) as string {
     return intl.tr($key);
 }

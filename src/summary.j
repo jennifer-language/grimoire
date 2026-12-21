@@ -50,7 +50,7 @@ export def struct Entry {
  * The kind constant for a part heading.
  * @return {string} "part"
  */
-export func partKind() {
+export func partKind() as string {
     return PART;
 }
 
@@ -58,7 +58,7 @@ export func partKind() {
  * The kind constant for a linked page.
  * @return {string} "page"
  */
-export func pageKind() {
+export func pageKind() as string {
     return PAGE;
 }
 
@@ -66,7 +66,7 @@ export func pageKind() {
  * The kind constant for a draft (titled but unlinked) entry.
  * @return {string} "draft"
  */
-export func draftKind() {
+export func draftKind() as string {
     return DRAFT;
 }
 
@@ -74,7 +74,7 @@ export func draftKind() {
  * The kind constant for a separator rule.
  * @return {string} "separator"
  */
-export func separatorKind() {
+export func separatorKind() as string {
     return SEPARATOR;
 }
 
@@ -275,7 +275,7 @@ func headingText(trimmed as string, hashes as int) {
  * @throws {Error} kind "grimoire" for a link that is not closed, text after a
  *   link, and a target that is a URL, absolute, or outside the book
  */
-export func parse(text as string) {
+export func parse(text as string) as list of Entry {
     def out as list of Entry;
     def counters as list of int;
     def baseIndent as int init -1;
@@ -405,7 +405,7 @@ func rankOf(rel as string) {
  * @param dir {string} the source directory
  * @return {list of Entry} the generated outline
  */
-export func fromDirectory(dir as string) {
+export func fromDirectory(dir as string) as list of Entry {
     def files as list of string init markdownFiles($dir);
     def roots as list of string;
     def nested as list of string;
@@ -478,7 +478,7 @@ export func fromDirectory(dir as string) {
  * @param dir {string} the source directory
  * @return {list of Entry} the outline, in reading order
  */
-export func load(dir as string) {
+export func load(dir as string) as list of Entry {
     def file as string init path.join($dir, "SUMMARY.md");
     if (fs.isFile($file)) {
         return parse(fs.readString($file));
@@ -492,7 +492,7 @@ export func load(dir as string) {
  * @param entries {list of Entry} the outline
  * @return {list of Entry} the page entries
  */
-export func pages(entries as list of Entry) {
+export func pages(entries as list of Entry) as list of Entry {
     def out as list of Entry;
     for (def e in $entries) {
         if ($e.kind == PAGE) {

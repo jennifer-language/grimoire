@@ -401,7 +401,7 @@ func shippedModule(c as config.Config, command as string) as string {
  * @param spec {config.Plugin} the table as `grimoire.toml` wrote it
  * @return {list of string} one or two commands
  */
-export func candidates(spec as config.Plugin) {
+export func candidates(spec as config.Plugin) as list of string {
     if ($spec.command == "grimoire-" + $spec.name) {
         return [$spec.command, "cantrip-" + $spec.name];
     }
@@ -413,7 +413,7 @@ export func candidates(spec as config.Plugin) {
  * @param c {config.Config} the book configuration
  * @return {list of Resolved} one entry per configured plugin
  */
-export func plan(c as config.Config) {
+export func plan(c as config.Config) as list of Resolved {
     def out as list of Resolved;
     for (def spec in $c.preprocessors) {
         $out[] = resolved($c, "preprocessor", $spec);
@@ -442,7 +442,7 @@ func padded(text as string, width as int) {
  * @param plan {list of Resolved} what `plan` worked out
  * @return {list of string} one line per plugin, aligned
  */
-export func listing(plan as list of Resolved) {
+export func listing(plan as list of Resolved) as list of string {
     def kinds as int init 0;
     def names as int init 0;
     for (def r in $plan) {
@@ -485,7 +485,7 @@ export func listing(plan as list of Resolved) {
  * @param c {config.Config} the book configuration
  * @return {list of string} one warning per plugin that came from outside the book
  */
-export func concerns(c as config.Config) {
+export func concerns(c as config.Config) as list of string {
     def out as list of string;
     for (def r in plan($c)) {
         if ($r.origin == SHIPS or $r.origin == IN_BOOK) {
@@ -768,7 +768,7 @@ func filesFor(root as string, spec as config.Plugin) {
 export func preprocess(
     c as config.Config,
     entries as list of summary.Entry,
-    pages as list of summary.Entry) {
+    pages as list of summary.Entry) as string {
     if (len($c.preprocessors) == 0) {
         return $c.srcDir;
     }
@@ -846,7 +846,7 @@ export def struct Rendered {
 export func render(
     c as config.Config,
     entries as list of summary.Entry,
-    pages as list of summary.Entry) {
+    pages as list of summary.Entry) as list of Rendered {
     def out as list of Rendered;
     if (len($c.renderers) == 0) {
         return $out;
@@ -885,7 +885,7 @@ export func render(
  * @param dir {string} the directory `preprocess` returned
  * @return {bool} whether anything was removed
  */
-export func discard(c as config.Config, dir as string) {
+export func discard(c as config.Config, dir as string) as bool {
     if ($dir == "" or $dir == $c.srcDir or not strings.contains($dir, "grimoire-content-")) {
         return false;
     }

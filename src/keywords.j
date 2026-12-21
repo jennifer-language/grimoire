@@ -261,7 +261,7 @@ export func extract(
     r as content.Rendered,
     limit as int,
     language as string,
-    extra as list of string) {
+    extra as list of string) as list of string {
     def runs as list of Run;
     $runs[] = Run{text: $r.title, weight: W_TITLE};
     for (def h in $r.headings) {
@@ -319,6 +319,10 @@ export func extract(
  * @param extra {list of string} further stop words, from the book's configuration
  * @return {string} the comma-separated keyword list
  */
-export func line(r as content.Rendered, limit as int, language as string, extra as list of string) {
+export func line(
+    r as content.Rendered,
+    limit as int,
+    language as string,
+    extra as list of string) as string {
     return strings.join(extract($r, $limit, $language, $extra), ", ");
 }
