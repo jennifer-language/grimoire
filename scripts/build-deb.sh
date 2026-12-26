@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: LGPL-3.0-only
-# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
 #
 # Assemble the Grimoire `.deb`. Grimoire is architecture-independent Jennifer
 # source, so one `all` package serves every platform the interpreter runs on.
@@ -138,7 +138,7 @@ grimoire ($DEB_VERSION) unstable; urgency=low
   * Upstream release $VERSION. See
     https://github.com/jennifer-language/grimoire/releases for full notes.
 
- -- mplx <jennifer@mplx.dev>  $(LC_ALL=C date -R -u -d "@$SOURCE_DATE_EPOCH")
+ -- mplx <mplx@jennifer-lang.dev>  $(LC_ALL=C date -R -u -d "@$SOURCE_DATE_EPOCH")
 EOF
 gzip -9n "$CHANGELOG"
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-only
-# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
 # pragma-jennifer-version: >=0.31.0
 
 /**
@@ -15,7 +15,7 @@
  * That last one is the case worth having. The build would still succeed, the
  * file would still be written, and the site would simply stop working.
  * @module assets_test
- * @author mplx <jennifer@mplx.dev>
+ * @author mplx <mplx@jennifer-lang.dev>
  * @license LGPL-3.0-only
  */
 use testing;

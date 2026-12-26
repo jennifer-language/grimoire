@@ -767,7 +767,7 @@ own documentation:
 [book]
 title = "Grimoire"
 description = "Build a documentation website, and a printable PDF, from a directory of Markdown files."
-authors = ["mplx <jennifer@mplx.dev>"]
+authors = ["mplx <mplx@jennifer-lang.dev>"]
 authorsLabel = "Written by"
 language = "en"
 src = "docs"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-only
-# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
 # pragma-jennifer-version: >=0.31.0
 
 /**
@@ -18,11 +18,11 @@
  * blockquote carries the quote marker on every line including the fences: miss
  * that and the code inside gets rewritten as if it were prose.
  *
- * And the cover, where `mplx <jennifer@mplx.dev>` parses as an email autolink and
+ * And the cover, where `mplx <mplx@jennifer-lang.dev>` parses as an email autolink and
  * loses its brackets unless the angle brackets are turned into character
  * references first.
  * @module pdfbook_test
- * @author mplx <jennifer@mplx.dev>
+ * @author mplx <mplx@jennifer-lang.dev>
  * @license LGPL-3.0-only
  */
 use testing;
@@ -596,12 +596,12 @@ func testHasTitleIgnoresAHashInsideAFence() {
 
 # --- coverText -------------------------------------------------------
 
-# `mplx <jennifer@mplx.dev>` is the conventional way to write a name and an
+# `mplx <mplx@jennifer-lang.dev>` is the conventional way to write a name and an
 # address, and it is also a CommonMark email autolink: left alone the brackets
-# vanish and the title page reads `mplx jennifer@mplx.dev`.
+# vanish and the title page reads `mplx mplx@jennifer-lang.dev`.
 func testCoverTextProtectsAnEmailInAngleBrackets() {
-    def out as string init coverText("mplx <jennifer@mplx.dev>");
-    testing.assertEqual($out, "mplx &lt;jennifer@mplx.dev&gt;");
+    def out as string init coverText("mplx <mplx@jennifer-lang.dev>");
+    testing.assertEqual($out, "mplx &lt;mplx@jennifer-lang.dev&gt;");
 }
 
 # `&` goes first, or escaping it afterwards would corrupt the `&lt;` just written.

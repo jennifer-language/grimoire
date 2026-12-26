@@ -1,7 +1,7 @@
 Source: grimoire
 Section: text
 Priority: optional
-Maintainer: mplx <jennifer@mplx.dev>
+Maintainer: mplx <mplx@jennifer-lang.dev>
 Homepage: https://grimoire.jennifer-lang.dev/
 Vcs-Browser: https://github.com/jennifer-language/grimoire
 Vcs-Git: https://github.com/jennifer-language/grimoire.git

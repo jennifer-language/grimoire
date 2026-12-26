@@ -5,7 +5,7 @@
 [book]
 title = "Grimoire"
 description = "Build a documentation website, and a printable PDF, from a directory of Markdown files."
-authors = ["mplx <jennifer@mplx.dev>"]
+authors = ["mplx <mplx@jennifer-lang.dev>"]
 # What introduces the names in the page footer and on the PDF cover.
 authorsLabel = "Made with ❤ by"
 language = "en"

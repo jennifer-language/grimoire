@@ -86,4 +86,4 @@ bin/grimoire serve        # read it at http://127.0.0.1:8080/
 
 ## License
 
-LGPL-3.0-only. Copyright (C) 2026 mplx &lt;jennifer@mplx.dev&gt;.
+LGPL-3.0-only. Copyright (C) 2026 mplx &lt;mplx@jennifer-lang.dev&gt;.

@@ -1,4 +1,4 @@
-# Maintainer: mplx <jennifer@mplx.dev>
+# Maintainer: mplx <mplx@jennifer-lang.dev>
 
 # Grimoire is architecture-independent Jennifer source, so the package copies
 # the tree the launcher needs - bin/, src/ and the shipped plugins - plus the

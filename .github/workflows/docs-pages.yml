@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-only
-# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
 #
 # Publish a Grimoire book to GitHub Pages from the latest release, not from the
 # tip of the default branch. A reusable workflow: Grimoire's own `pages.yml`

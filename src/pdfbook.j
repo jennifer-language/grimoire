@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-only
-# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
+# SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
 # pragma-jennifer-version: >=0.31.0
 
 /**
@@ -14,7 +14,7 @@
  * title, authors, and build date, and the document Info dictionary is filled in
  * so the file identifies itself in a reader.
  * @module pdfbook
- * @author mplx <jennifer@mplx.dev>
+ * @author mplx <mplx@jennifer-lang.dev>
  * @license LGPL-3.0-only
  */
 use io;
@@ -633,10 +633,10 @@ func hasTitle(md as string) {
 # coverText prepares one configured value for the cover, which is assembled as
 # Markdown and then parsed like any other page.
 #
-# The angle brackets matter. `mplx <jennifer@mplx.dev>` is the conventional way to
+# The angle brackets matter. `mplx <mplx@jennifer-lang.dev>` is the conventional way to
 # write a name and an address, and it is also a CommonMark email autolink - so
 # left alone it parses as a link and the brackets vanish, leaving `mplx
-# jennifer@mplx.dev` on the title page. A backslash escape is no help here, since
+# mplx@jennifer-lang.dev` on the title page. A backslash escape is no help here, since
 # the module emits `\<` literally; a character reference is, because the parser
 # resolves one back to the character it names.
 #

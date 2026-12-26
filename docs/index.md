@@ -129,4 +129,4 @@ interpreter binaries runs which commands.
 
 ## License
 
-LGPL-3.0-only. Copyright (C) 2026 mplx &lt;jennifer@mplx.dev&gt;.
+LGPL-3.0-only. Copyright (C) 2026 mplx &lt;mplx@jennifer-lang.dev&gt;.

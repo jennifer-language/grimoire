@@ -7,7 +7,7 @@ name = "@jennifer/grimoire"
 version = "0.12.0"
 description = "Build a documentation website, and a printable PDF, from a directory of Markdown files"
 license = "LGPL-3.0-only"
-authors = ["mplx <jennifer@mplx.dev>"]
+authors = ["mplx <mplx@jennifer-lang.dev>"]
 # net: `serve` binds a port; everything else runs without it, so
 # `jennifer-tiny` builds and prints a book. exec: the PDF footer asks git for
 # a version stamp, and stays empty when git has none.
