@@ -1,62 +1,35 @@
-# The deck manifest, in the shape the registry specifies:
-# https://registry.jennifer-lang.dev/manual/publishing-a-deck.html
-#
-# Grimoire is a program rather than a library, so nothing here is meant to be
-# imported by a consumer - the deck is how it is published and installed, not an
-# API. (The plugin kit a plugin imports is its own deck, `@jennifer/plugins`.)
-# That still decides the layout: `src/` is the tree a consumer vendors and every
-# file in it is a module, `src/grimoire.j` is the entry module named after the
-# deck, and the launcher lives in `bin/` because a program with a shebang is
-# neither of those things.
+# The manifest. Grimoire is a program, not a library: `bin/grimoire` is the
+# launcher, `src/grimoire.j` the entry module. The plugin kit is its own deck,
+# `@jennifer/plugins`.
 
 [package]
 name = "@jennifer/grimoire"
-version = "0.11.0"
+version = "0.12.0"
 description = "Build a documentation website, and a printable PDF, from a directory of Markdown files"
 license = "LGPL-3.0-only"
 authors = ["mplx <jennifer@mplx.dev>"]
-# What the code actually reaches for, which is less than it looks:
-#   net  - `serve` binds a port through `httpd`. Every other command runs
-#          without it, which is why `jennifer-tiny` builds and prints a book.
-#   exec - the PDF footer asks git for a version stamp, and takes "no" for an
-#          answer: no git, no repository, or a failed call all leave the slot
-#          empty rather than failing the build.
-# Nothing here uses `sql`.
+# net: `serve` binds a port; everything else runs without it, so
+# `jennifer-tiny` builds and prints a book. exec: the PDF footer asks git for
+# a version stamp, and stays empty when git has none.
 capabilities = ["net", "exec"]
 keywords = ["documentation", "markdown", "static-site", "pdf", "generator"]
-# The launcher, for `jvc app install`, which unpacks the whole tree and links
-# this file onto PATH. The command takes the deck half of the name, `grimoire`.
-# Vendoring the deck into a project ignores it: a vendored command has to live
-# inside `src/`, and a program with a shebang does not belong there.
+# What `jvc app install` links onto PATH; vendoring the deck ignores it.
 bin = "bin/grimoire"
 
-# Project URLs by role. `deck` is mandatory to publish: it is where the registry
-# reads this manifest from, so it points at the file itself on the default
-# branch rather than at the repository around it.
-
+# `deck` is mandatory to publish: the registry reads this manifest from there.
 [package.urls]
 deck = "https://raw.githubusercontent.com/jennifer-language/grimoire/main/deck.toml"
 homepage = "https://github.com/jennifer-language/grimoire"
 manual = "https://grimoire.jennifer-lang.dev/"
 
+# The floor, repeated in every source file's `# pragma-jennifer-version`. 0.31.0
+# for the optional options of `os.spawn`, `fs.watch` and `xml.decode`.
 [engines]
-# The floor every source file in this repository declares in its own header
-# pragma. Grimoire uses the read-only parameter borrow that arrived during the
-# 0.24 series, the module surface as it settled for 0.25, and the doctree
-# module (the document tree and PDF renderer split out of markdown) of 0.26,
-# `encoding.encode` / `encoding.decode` and `strings.replicate` of 0.27,
-# `toml.asLocal` of 0.28, the `plugin` library (module plugins) of 0.29,
-# `doctree.checkLinks` (the build's in-page link check) of 0.30, and the
-# optional options of `os.spawn`, `fs.watch` and `xml.decode` of 0.31.
 jennifer = ">=0.31.0"
 
-# Two decks, neither in the registry: the themes Grimoire shares with cantrip
-# and lore, and the plugin kit with the nine preprocessors that ship (the
-# renderers stay in plugins/). [sources] names each repository,
-# `camcorder.lock` pins the commit, and `scripts/vendor.sh` (or `jvc install`)
-# puts it in vendor/, which every channel carries (the release tarball,
-# Debian, Arch, Docker). Everything else Grimoire imports - args, html,
-# markdown, pdf - ships with the interpreter.
+# Never published to the registry: taken from their repositories, pinned in
+# camcorder.lock, vendored by `scripts/vendor.sh` or `jvc install`. Every
+# release channel ships vendor/.
 [decks]
 "@jennifer/plugins" = "^0.1.0"
 "@jennifer/themes" = "^0.2.0"
