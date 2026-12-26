@@ -45,9 +45,10 @@ manual = "https://grimoire.jennifer-lang.dev/"
 # 0.24 series, the module surface as it settled for 0.25, and the doctree
 # module (the document tree and PDF renderer split out of markdown) of 0.26,
 # `encoding.encode` / `encoding.decode` and `strings.replicate` of 0.27,
-# `toml.asLocal` of 0.28, the `plugin` library (module plugins) of 0.29, and
-# `doctree.checkLinks` (the build's in-page link check) of 0.30.
-jennifer = ">=0.30.0"
+# `toml.asLocal` of 0.28, the `plugin` library (module plugins) of 0.29,
+# `doctree.checkLinks` (the build's in-page link check) of 0.30, and the
+# optional options of `os.spawn`, `fs.watch` and `xml.decode` of 0.31.
+jennifer = ">=0.31.0"
 
 # Two decks, neither in the registry: the themes Grimoire shares with cantrip
 # and lore, and the plugin kit with the nine preprocessors that ship (the

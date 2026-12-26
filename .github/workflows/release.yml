@@ -60,7 +60,7 @@ permissions:
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
   # The interpreter jvc runs in to vendor the tag's decks; test.yml pins the same.
-  JENNIFER_TAG: "0.30.0"
+  JENNIFER_TAG: "0.31.0"
 
 jobs:
   # Before anything is published, and this is the workflow that most needs it.
