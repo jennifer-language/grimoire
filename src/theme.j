@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.30.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * Grimoire's side of the themes: they come from `@jennifer/themes`, the deck
@@ -16,6 +16,7 @@ use path;
 
 import "@jennifer/themes/" as themes;
 import "@jennifer/themes/css.j" as css;
+import "@jennifer/themes/model.j" as model;
 import "@jennifer/themes/themefile.j" as themefile;
 import "./stylesheet.j" as stylesheet;
 
@@ -89,7 +90,7 @@ export func resolve(spec as string) as themefile.Loaded {
  * @return {model.Resolved} the resolved theme
  * @throws {Error} kind "theme" when a theme file is unusable
  */
-export func web(spec as string) {
+export func web(spec as string) as model.Resolved {
     return themes.forLayer(resolve($spec).theme, "web");
 }
 
@@ -100,7 +101,7 @@ export func web(spec as string) {
  * @return {model.Resolved} the resolved theme
  * @throws {Error} kind "theme" when a theme file is unusable
  */
-export func paper(spec as string) {
+export func paper(spec as string) as model.Resolved {
     return themes.forLayer(resolve($spec).theme, "print");
 }
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.30.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * The rebuild-on-change loop behind `grimoire serve --watch`.
@@ -159,7 +159,7 @@ func also(count as int) {
 # included; rebuilding on a changed `grimoire.toml` would quietly use the old
 # theme and the old title and look like it had worked.
 func watchConfig(configPath as string) {
-    def w as fs.Watcher init fs.watchWith($configPath, fs.WatchOptions{intervalMs: POLL_MS});
+    def w as fs.Watcher init fs.watch($configPath, fs.WatchOptions{intervalMs: POLL_MS});
     def watching as bool init true;
     while ($watching) {
         try {
@@ -178,7 +178,7 @@ func watchConfig(configPath as string) {
 # watchSources reports each change to the source tree on the channel, as the
 # line to print, until its watcher is closed.
 func watchSources(c as config.Config, events as channel of string) as int {
-    def sources as fs.Watcher init fs.watchWith($c.srcDir, fs.WatchOptions{intervalMs: POLL_MS});
+    def sources as fs.Watcher init fs.watch($c.srcDir, fs.WatchOptions{intervalMs: POLL_MS});
     def ours as string init ignored($c.outDir);
     def watching as bool init true;
     while ($watching) {

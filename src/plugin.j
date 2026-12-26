@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <jennifer@mplx.dev>
-# pragma-jennifer-version: >=0.30.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * Plugins: preprocessors, which rewrite the book's Markdown before it is
@@ -649,7 +649,7 @@ func runProgram(
     }
     def p as os.Process;
     try {
-        $p = os.spawnWith($argv, os.SpawnOptions{group: true});
+        $p = os.spawn($argv, os.SpawnOptions{group: true});
     } catch (e) {
         if (lists.contains(GENERIC, $e.kind)) {
             throw $e;
