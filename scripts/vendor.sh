@@ -21,7 +21,7 @@
 
 set -eu
 
-JVC_REF="${JVC_REF:-0.4.0}"
+JVC_REF="${JVC_REF:-0.4.1}"
 cd "$(dirname "$0")/.."
 
 if [ -z "${JENNIFER:-}" ] && command -v jvc >/dev/null 2>&1; then
