@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.31.0
+# pragma-jennifer-version: >=0.31.1
 
 /**
  * White-box tests for `util.j`, run by `jennifer test src/util_test.j`.
@@ -256,18 +256,27 @@ func testIsThematicBreakRejectsAnythingElseOnTheLine() {
 
 # --- relativeTo ----------------------------------------------------
 #
-# `fs.walk` prefixes what it yields with the directory it was given - except for
-# `.`, where it does not. Cutting `len(srcDir) + 1` characters off the front was
-# right for `src = "docs"` and took two characters off every name for
-# `src = "."`: a book built that way published `sources/program.txt` as
-# `urces/program.txt`, and its own chapter `a.md` became an asset called `md`,
-# because the truncation happened before the extension was tested.
+# `fs.walk` yields cleaned paths for any spelling of the root, so the root is
+# cleaned before it is cut off: `src = "./docs"` once kept `docs/` on every name,
+# and `src = "."` lost the first two characters of each.
 
 func testARelativePathIsWhatIsLeftAfterTheRoot() {
     testing.assertEqual(relativeTo("docs", "docs/index.md"), "index.md");
     testing.assertEqual(relativeTo("docs", "docs/guide/a.png"), "guide/a.png");
     testing.assertEqual(relativeTo("docs/", "docs/a.png"), "a.png");
     testing.assertEqual(relativeTo("/abs/docs", "/abs/docs/a.png"), "a.png");
+}
+
+func testTheRootMayBeSpelledAnyWay() {
+    for (def root in ["./docs", "./docs/", "docs//", "./a/../docs", "././docs"]) {
+        testing.assertEqual(relativeTo($root, "docs/guide/a.png"), "guide/a.png");
+    }
+    testing.assertEqual(relativeTo("./", "a.md"), "a.md");
+    testing.assertEqual(relativeTo("../docs", "../docs/a.md"), "a.md");
+    # A symlinked root keeps its spelling in what the walk yields.
+    testing.assertEqual(relativeTo("./link", "./link/a.md"), "a.md");
+    # A name that only starts like the root is not under it.
+    testing.assertEqual(relativeTo("docs", "docs2/a.md"), "docs2/a.md");
 }
 
 # The case that was broken: a walk of `.` yields bare names, and they are already

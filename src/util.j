@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.31.0
+# pragma-jennifer-version: >=0.31.1
 
 /**
  * Shared helpers for Grimoire: heading slugs, URL and path rewriting, text
@@ -13,6 +13,7 @@
 use strings;
 use maps;
 use convert;
+use path;
 
 # The ASCII characters a slug keeps verbatim. Whitespace becomes a dash and every
 # other ASCII character is dropped; see `slugify` for why that distinction is the
@@ -179,29 +180,23 @@ export func cleanPath(path as string) as string {
 /**
  * The path a walked file has *inside* a directory.
  *
- * `fs.walk` prefixes what it yields with the directory it was given - except
- * for `.`, where `notes.csv` comes back as `notes.csv` rather than
- * `./notes.csv`, and a directory given with a trailing slash. Cutting
- * `len(root) + 1` characters off the front was therefore right for
- * `src = "docs"` and wrong for `src = "."` and `--src docs/`.
+ * `fs.walk` cleans the paths it yields, whatever the root looked like: a walk of
+ * `./docs`, `docs/` or `docs` yields `docs/index.md`, one of `.` yields
+ * `index.md`. Both sides are therefore cleaned before they are compared.
  * @param root {string} the directory that was walked
  * @param target {string} a path the walk yielded
  * @return {string} the path relative to `root`, with `/` separators
  */
 export func relativeTo(root as string, target as string) as string {
-    def slashed as string init strings.replace($target, "\\", "/");
-    def prefix as string init strings.replace($root, "\\", "/");
+    def inside as string init path.clean(strings.replace($target, "\\", "/"));
+    def prefix as string init path.clean(strings.replace($root, "\\", "/"));
+    if ($prefix == ".") {
+        return $inside;
+    }
     if (not strings.endsWith($prefix, "/")) {
         $prefix = $prefix + "/";
     }
-    if (strings.startsWith($slashed, $prefix)) {
-        return $slashed[len($prefix)..len($slashed)];
-    }
-    # `./x` and `x` name one file; a walk of `.` yields the second form.
-    if (strings.startsWith($slashed, "./")) {
-        return $slashed[2..len($slashed)];
-    }
-    return $slashed;
+    return strings.trimPrefix($inside, $prefix);
 }
 
 /**
