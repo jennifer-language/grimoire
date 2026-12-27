@@ -23,9 +23,10 @@ homepage = "https://github.com/jennifer-language/grimoire"
 manual = "https://grimoire.jennifer-lang.dev/"
 
 # The floor, repeated in every source file's `# pragma-jennifer-version`. 0.31.0
-# for the optional options of `os.spawn`, `fs.watch` and `xml.decode`.
+# for the optional options of `os.spawn`, `fs.watch` and `xml.decode`, 0.31.1
+# for `fs.walk` and `fs.watch` of a source folder given as `.`.
 [engines]
-jennifer = ">=0.31.0"
+jennifer = ">=0.31.1"
 
 # Never published to the registry: taken from their repositories, pinned in
 # camcorder.lock, vendored by `scripts/vendor.sh` or `jvc install`. Every
