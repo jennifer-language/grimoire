@@ -88,9 +88,9 @@ default, and a `logo` or `favicon` given as a URL.
   stamped on the document before the first paint, so there is no white flash on
   navigation.
 - **Syntax highlighting in two layers.** `[highlight]` alone highlights Jennifer
-  **while the site is built** - no CDN, no JavaScript, nothing to load, and it
-  works with scripting off. `[highlightjs]` additionally pulls highlight.js from
-  a configurable CDN for the other languages. Both are off by default, and the
+  and 13 other languages **while the site is built** - no CDN, no JavaScript,
+  nothing to load, and it works with scripting off. `[highlightjs]` additionally
+  pulls highlight.js from a configurable CDN for the rest. Both are off by default, and the
   second does nothing without the first.
 - **A logo** beside the title: an SVG is inlined, so it inherits the colour mode
   and costs no extra request. A logo or favicon can also be a URL, to share one

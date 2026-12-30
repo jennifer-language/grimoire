@@ -565,7 +565,7 @@ a:hover { color: var(--gr-accent-hover); }
    names, so a highlight.js stylesheet loaded from a CDN - which is appended to
    the head at runtime, after this file - simply overrides them. */
 .hljs-comment, .hljs-quote { color: var(--gr-syn-comment); font-style: italic; }
-.hljs-keyword, .hljs-selector-tag { color: var(--gr-syn-keyword); }
+.hljs-keyword, .hljs-name, .hljs-selector-tag { color: var(--gr-syn-keyword); }
 .hljs-type, .hljs-class .hljs-title { color: var(--gr-syn-type); }
 .hljs-literal, .hljs-boolean { color: var(--gr-syn-literal); }
 .hljs-string, .hljs-subst { color: var(--gr-syn-string); }

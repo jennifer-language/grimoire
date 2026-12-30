@@ -48,7 +48,7 @@ use maps;
 import "markdown.j" as markdown;
 import "doctree.j" as doctree;
 import "html.j" as html;
-import "./highlight.j" as highlight;
+import "@jennifer/themes/highlight.j" as highlight;
 import "./util.j" as util;
 import "./locale.j" as locale;
 import "./mathml.j" as mathml;
@@ -400,7 +400,7 @@ func renderCode(n as doctree.Node, highlighting as bool) {
     }
     def body as string init html.escape($code);
     if ($highlighting and highlight.handles($lang)) {
-        $body = highlight.render($code);
+        $body = highlight.toHtml($code, $lang);
         # The `hljs` class marks the block as already highlighted, so the
         # highlight.js runtime - if a book also enabled the CDN - leaves it alone
         # instead of repainting work that is already on the page.
@@ -776,7 +776,7 @@ func issueOrder(i as doctree.LinkIssue) as int {
  * Heading anchors are assigned in document order and disambiguated the way
  * GitHub does, so a repeated heading still gets a stable, distinct link.
  * @param md {string} the Markdown source
- * @param highlighting {bool} whether to highlight Jennifer code blocks in place
+ * @param highlighting {bool} whether to highlight code blocks in place
  * @param rawHtml {bool} whether a hand-written HTML block goes to the page
  *   verbatim; false escapes it, so the markup is shown rather than run
  * @return {Rendered} the rendered page, with its broken in-page links in

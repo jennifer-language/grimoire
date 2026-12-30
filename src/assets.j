@@ -567,9 +567,8 @@ def const RUNTIME_JS as string init '/* grimoire runtime - no dependencies, work
                 if (pending > 0) {
                     return;
                 }
-                /* `:not(.hljs)` skips what the build already highlighted -
-                   Jennifer blocks are painted server-side, so repainting them
-                   here would be work the reader waits for and never sees. */
+                /* `:not(.hljs)` skips what the build already highlighted:
+                   repainting those here would be work the reader waits for and never sees. */
                 var blocks = document.querySelectorAll(".gr-codeblock pre code:not(.hljs)");
                 for (var i = 0; i < blocks.length; i++) {
                     hljs.highlightElement(blocks[i]);

@@ -105,7 +105,7 @@ import "@jennifer/plugins/pluginkit.j" as kit;
  *   paths relative to `src`; a trailing `/` excludes a whole directory
  * @field jobs {int} chapters to render in parallel (0 = one per CPU)
  * @field highlight {bool} whether code blocks are highlighted at all. On its own
- *   this is the built-in, build-time Jennifer highlighter: no CDN, no JavaScript,
+ *   this is the built-in, build-time highlighter: no CDN, no JavaScript,
  *   nothing fetched. Off by default
  * @field highlightJs {bool} additionally load highlight.js from a CDN, which is
  *   what highlights the languages the built-in highlighter does not know. Has no
@@ -294,7 +294,7 @@ export func defaults() as Config {
         highlightCdn: HLJS_CDN,
         highlightStyle: "github",
         highlightStyleDark: "github-dark",
-        highlightLanguages: ["bash", "go", "json", "yaml", "xml", "ini", "nginx"],
+        highlightLanguages: ["ini", "nginx"],
         appDir: ".",
         verbose: false
     };

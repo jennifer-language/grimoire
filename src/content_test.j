@@ -215,9 +215,17 @@ func testAHighlightedBlockIsMarkedForTheRuntime() {
     testing.assertContains($html, "hljs");
 }
 
+func testRenderHighlightsTheSharedLanguages() {
+    english();
+    def html as string init render("```Go\nvar x = \"<a>\"\n```\n", true, true).html;
+    testing.assertContains($html, 'class="language-go hljs"');
+    testing.assertContains($html, '<span class="hljs-keyword">var</span>');
+    testing.assertContains($html, '<span class="hljs-string">&quot;&lt;a&gt;&quot;</span>');
+}
+
 func testRenderDoesNotHighlightAnUnknownLanguage() {
     english();
-    def html as string init render("```go\nvar x = 1\n```\n", true, true).html;
+    def html as string init render("```rust\nlet x = 1;\n```\n", true, true).html;
     testing.assertFalse(strings.contains($html, "hljs-keyword"));
 }
 

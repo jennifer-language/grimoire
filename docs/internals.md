@@ -16,7 +16,7 @@ src/
   config.j          grimoire.toml -> Config, with defaults for everything
   summary.j         SUMMARY.md parser, and the directory-tree fallback
   content.j         Markdown -> HTML: anchors, link rewriting, code blocks
-  highlight.j       the built-in, build-time Jennifer syntax highlighter
+                    (highlighted by highlight.j of @jennifer/themes)
   layout.j          the page shell: top bar, sidebar, contents, pager, search
   stylesheet.j      the stylesheet: a theme's properties, then the layout rules
   theme.j           the themes from @jennifer/themes: default, theme files, layers

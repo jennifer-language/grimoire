@@ -578,8 +578,8 @@ keywords = true
 
 [highlight]
 # Syntax highlighting for code blocks. This is the master switch, and on its own
-# it is the built-in highlighter: Jennifer blocks are coloured while the site is
-# built, with no JavaScript and nothing fetched. Off by default.
+# it is the built-in highlighter: Jennifer and 13 other languages are coloured while
+# the site is built, with no JavaScript and nothing fetched. Off by default.
 enabled = false
 
 [highlightjs]
@@ -591,7 +591,7 @@ enabled = false
 cdn = "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1"
 style = "github"
 styleDark = "github-dark"
-languages = ["bash", "go", "json", "yaml", "xml", "ini"]
+languages = ["ini", "nginx"]
 
 [search]
 enabled = true

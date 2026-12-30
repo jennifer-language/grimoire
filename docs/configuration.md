@@ -72,7 +72,7 @@ enabled = false
 cdn = "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1"
 style = "github"
 styleDark = "github-dark"
-languages = ["bash", "go", "json", "yaml", "xml", "ini", "nginx"]
+languages = ["ini", "nginx"]
 
 [search]
 enabled = true
@@ -581,17 +581,37 @@ key that only means something to highlight.js lives there.
 
 | Key | Type | Default | Meaning |
 | --- | ---- | ------- | ------- |
-| `highlight.enabled` | bool | `false` | the master switch. On its own: the built-in Jennifer highlighter |
+| `highlight.enabled` | bool | `false` | the master switch. On its own: the built-in highlighter |
 | `highlightjs.enabled` | bool | `false` | additionally load highlight.js from a CDN |
 | `highlightjs.cdn` | string | cdnjs 11.11.1 | the CDN base URL, with no trailing slash |
 | `highlightjs.style` | string | `"github"` | the highlight.js stylesheet used in light mode |
 | `highlightjs.styleDark` | string | `"github-dark"` | the stylesheet used in dark mode |
-| `highlightjs.languages` | list of string | `["bash", "go", "json", "yaml", "xml", "ini", "nginx"]` | extra highlight.js language packs to load |
+| `highlightjs.languages` | list of string | `["ini", "nginx"]` | extra highlight.js language packs to load |
 
-**`[highlight]` alone** highlights Jennifer code **while the site is built**. The
-spans are in the HTML that gets written, so there is no CDN, no JavaScript, and
+**`[highlight]` alone** highlights code **while the site is built**. The spans
+are in the HTML that gets written, so there is no CDN, no JavaScript, and
 nothing to load; it works with scripting off and over `file://`. This is the
-layer to enable for a book that must make no third-party requests.
+layer to enable for a book that must make no third-party requests. It knows:
+
+| Language | Fence tags |
+| -------- | ---------- |
+| Jennifer | `jennifer`, `j` |
+| PHP | `php` |
+| Shell | `sh`, `bash`, `shell`, `zsh` |
+| A terminal session | `console`, `shell-session`: `$ ` and `% ` prompts, output left plain |
+| Go | `go`, `golang` |
+| Python | `python`, `py`, `python3` |
+| JavaScript, TypeScript | `js`, `javascript`, `jsx`, `mjs`, `ts`, `typescript`, `tsx` |
+| JSON | `json`, `jsonc` |
+| TOML | `toml` |
+| YAML | `yaml`, `yml` |
+| SQL | `sql`, `sqlite`, `postgresql`, `mysql` |
+| HTML, XML | `html`, `xml`, `xhtml`, `svg` |
+| Dockerfile | `dockerfile`, `docker` |
+| C | `c`, `h` |
+
+Tags match in any case. A block with no tag, or one not in the table, stays
+plain.
 
 **`[highlightjs]` on top** pulls highlight.js from `cdn` and highlights the
 languages the built-in highlighter does not know, loading the `languages` packs
@@ -607,8 +627,8 @@ this table rather than beside the master switch.
 | `highlight` | `highlightjs` | Result |
 | ----------- | ------------- | ------ |
 | off | off | no highlighting (the default) |
-| on | off | Jennifer, at build time; nothing fetched |
-| on | on | Jennifer at build time, everything else from the CDN |
+| on | off | the languages above, at build time; nothing fetched |
+| on | on | the languages above at build time, the rest from the CDN |
 | off | on | **no highlighting**, and the build says so |
 
 The last row is a contradiction rather than an intent, and it resolves to off: a
