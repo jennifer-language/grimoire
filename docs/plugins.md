@@ -65,7 +65,7 @@ are Grimoire's own:
 | `module` | string | `""` | a `.j` module to load into the build; not with `command` or `args` |
 | `command` | string | `grimoire-NAME` | the program to run |
 | `args` | list of string | `[]` | arguments before the request; a shipped plugin given `args` runs as its launcher, a program |
-| `timeout` | int | `600` | seconds a program may run before it is stopped, with its children; `0` for no limit. A module runs in the build and has none |
+| `timeout` | int | `600` | seconds a program may run before it is stopped, with its children; `0` for no limit. A module runs in the build and has none; the shipped ones stop a `katex`, Mermaid renderer or `git` of their own after 60 seconds |
 
 Every other key in the table is the plugin's own; Grimoire passes them through
 without reading them, `command` and `args` included, `module` and `timeout`
@@ -193,11 +193,20 @@ directive inside a fence to include code as code:
 
 The directive has to be alone on its line; a line that starts like one and is
 not one (`{{#include}}`, `{{#include a.j:x}}`, text after the braces) stops the
-build. Paths are relative to `book.src`, and one that leads out of the book,
-with `..` or through a symbolic link, is refused. A backslash in front of a
-directive at the start of a line prints it instead of following it, which is how
-this page shows the syntax. Includes are resolved once: an included file's own
-directives are left alone.
+build. Its indentation is put in front of every line it pulls in, so a directive
+in a list item stays in the item. Paths are relative to `book.src`, and one that
+leads out of the book, with `..` or through a symbolic link, is refused. A
+backslash in front of a directive at the start of a line prints it instead of
+following it, which is how this page shows the syntax. Includes are resolved
+once: an included file's own directives are left alone.
+
+```toml
+[preprocessor.include]
+maxBytes = 1048576   # the largest file to include; 0 is this default, 1 MiB
+```
+
+A file over `maxBytes`, or a chapter whose includes come to over four times it,
+throws `"limit"`.
 
 ### `grimoire-apiref`
 
@@ -215,14 +224,17 @@ tests, not the module.
 
 ```toml
 [preprocessor.apiref]
-depth = 2        # heading level for the module; members go one deeper
+depth = 2        # heading level for the module, 1 to 5; members go one deeper
 private = true   # also document what the module does not export
 ```
 
 The chapter is still a chapter: it keeps its title, its prose around the
 directive, and its place in `SUMMARY.md`. Paths are relative to where the build
 runs rather than to the book, because source usually sits beside a book instead
-of inside it. Nothing undocumented is ever listed.
+of inside it. One that leads out of that directory, with `..`, as an absolute
+path or through a symbolic link, is refused, and so is a file that is not a `.j`
+file. A line that starts like the directive and is not one stops the build.
+Nothing undocumented is ever listed.
 
 ### `grimoire-glossary`
 
@@ -234,16 +246,18 @@ stops.
 ```toml
 [preprocessor.glossary]
 chapter = "glossary.md"    # where the definitions are
-depth = 2                  # the heading level they sit at
+depth = 2                  # the heading level they sit at, 1 to 6
 terms = "docs/terms.toml"  # optional: aliases, for the words that are not headings
 ```
 
 Only the **first** use on a page is linked: a term linked at every mention is a
 page of blue text, and the second link is never the one a reader follows. The
-glossary chapter itself, headings, fenced code, inline code and anything already
-inside a link are left alone, and a term only matches as a whole word - `index`
-is not found inside `indexed`. Terms are tried longest first, so `search index`
-is linked before `index` can take its first word.
+glossary chapter itself, headings, code, HTML blocks and comments, bare URLs,
+link definitions and anything already inside a link are left alone, and a term
+only matches as a whole word - `index` is not found inside `indexed`. Terms are
+tried longest first, so `search index` is linked before `index` can take its
+first word. A term is its heading's text without the markup, and a heading that
+names its anchor, `{#name}`, is linked by that name.
 
 The aliases file maps a spelling to the term it means, and one that names a term
 the glossary does not define is an error rather than a link into nothing:
@@ -272,13 +286,16 @@ label = "Last updated"  # the words in front of the date
 The date comes from git rather than from the filesystem, because a fresh
 checkout stamps every file with the moment it was cloned - a build from one
 would claim the whole book changed today. A chapter with no commit behind it
-gets no line, and a book built from a tarball gets no dates and no error.
+gets no line, and a book built from a tarball gets no dates and no error. In a
+checkout, a git that is missing or fails stops the build, and so does a shallow
+clone, where git would date every chapter by the newest commit.
 
 **A month name follows the machine's locale.** `%B` gives `March` on one runner
 and its translation on another, so a book that has to build identically
 everywhere wants a numeric format.
 
-Needs `git`, and a checkout rather than an export.
+Needs `git`, and a checkout with its full history: `fetch-depth: 0` for
+`actions/checkout`.
 
 ### `grimoire-macros`
 
@@ -308,16 +325,17 @@ for it, because a placeholder that reaches a reader is worse than a build that
 stopped. `strict = false` leaves it as written, for a book that writes braces
 for some other reason.
 
-Fenced code is left alone, so a page showing what a macro looks like still shows
-it. Elsewhere a backslash does the same for one occurrence: `\{{ version }}`
-prints itself.
+Fenced and indented code is left alone, so a page showing what a macro looks
+like still shows it. Elsewhere, a code span in a sentence included, a backslash
+does the same for one occurrence: `\{{ version }}` prints itself.
 
 ### `grimoire-figure`
 
 It writes the caption a picture already carries. An image standing alone in a
 paragraph gets its title - or its alt text, if there is no title - written
-underneath; an image inside a sentence is part of the sentence and is left
-alone.
+underneath; an image inside a sentence, or on a line of a longer paragraph, is
+part of it and is left alone. The caption takes the image's indentation, so both
+stay in a list item.
 
 ```toml
 [preprocessor.figure]
@@ -358,8 +376,9 @@ which wins over the built-in of the same name.
 A colon is punctuation long before it is markup, so `10:30`, `3:2`,
 `std::vector`, `https://example.com` and `Note: a thing` all keep their colons:
 a name is replaced only when it is a whole shortcode with a boundary on each
-side, and one the table does not know is left as written. Fenced code is left
-alone.
+side, and one the table does not know is left as written. Code is left alone,
+fenced, indented or in a sentence, and a backslash prints a shortcode the table
+knows: `\:rocket:`. A name in `extra` is of `a-z`, `0-9`, `_`, `+` and `-`.
 
 **Check the printable book after turning this on.** It draws what its fonts
 carry, and an emoji reaches the page as whatever `TRANSLITERATIONS` in
@@ -381,7 +400,7 @@ Inline maths sits in the line: $`a^2 + b^2 = c^2`$.
 ````
 
 `$$...$$` and plain `$...$` are not maths, because a technical book is full of
-`$HOME` and `$5`; neither is a fence or `` $`...`$ `` inside a block quote.
+`$HOME` and `$5`; neither is a `math` fence inside a block quote.
 
 ```toml
 [preprocessor.katex]
@@ -392,6 +411,7 @@ leqno = false                 # --leqno: equation numbers on the left
 fleqn = false                 # --fleqn: display maths flush left
 program = ""                  # katex's path, when it is not on PATH
 jobs = 0                      # formulas typeset at a time; 0 is one per CPU
+timeoutSec = 60               # seconds one run of `katex` may take, up to 86400; 0 is 60
 
 [preprocessor.katex.macros]   # each passed as -m '\RR:\mathbb{R}'
 '\RR' = '\mathbb{R}'
@@ -437,10 +457,14 @@ font = ""             # merman only: a font file; default the file fc-match name
 png = true            # false: SVG only, for a book without a PDF
 scale = 2             # the PNG's size against the diagram's own, above 0 and at most 8
 jobs = 0              # renders at a time; 0 is one per CPU
+timeoutSec = 60       # seconds one run of the renderer may take, up to 86400; 0 is 60
 ```
 
 At `scale = 2`, `[pdf] imageDpi = 192` prints the PNG at its own size. A diagram
-over 256 KiB, or a rendered file over 16 MiB, throws `"limit"`.
+over 256 KiB, or a rendered file over 16 MiB, throws `"limit"`. An SVG that holds
+a script, a `<foreignObject>`, an event attribute or a link other than `http`,
+`https`, `mailto` or a relative one is refused: the file is published beside the
+book, and opening it would run what it holds.
 
 Needs a renderer, [`merman-cli`](https://github.com/Latias94/merman) (checked
 with 0.10.0; `fc-match` finds its default font) or
@@ -689,7 +713,7 @@ It is not in the registry: a plugin takes it from its repository, and
 
 ```toml
 [decks]
-"@jennifer/plugins" = "^0.1.0"
+"@jennifer/plugins" = "^0.2.0"
 
 [sources]
 "@jennifer/plugins" = "https://git.jennifer-lang.dev/jennifer-language/shared-plugins.git"
@@ -720,28 +744,36 @@ Bounded concurrent work is in a second module of the deck,
 | - | - |
 | `api()`, `features()`, `filesSince()` | the contract version, the features this Grimoire offers, the version that added `files` |
 | `requireFeature(req, name)` | refuse a request without a feature, naming the Grimoire version that added it |
-| `request(text, kind)` | decode a request and refuse an empty one, another api or the other kind |
+| `request(text, kind)` | decode a request and refuse an empty one, another api or the other kind, and for a preprocessor one whose chapters or `book.src` are missing or of another type |
+| `bookText(req, key)`, `bookAuthors(req)` | the book's `title`, `description` or `language`, "" when left out; its authors |
 | `run(name, reply, request)` | the launcher's entry point: print `reply(request)` and return 0, or report what it threw and return 1 |
 | `report(name, message)` | print `name: message` on stderr and return 1 |
 | `hasFeature(req, name)`, `requireFiles(req)` | whether a feature is offered; `plugin.files`, refusing a Grimoire before 0.5.0 |
 | `chapterReply(src, content)`, `preprocessorReply(chapters)`, `rendererReply(written, warnings)` | the replies |
 | `fail(message)`, `failAt(kind, chapter, line, message)`, `limit(message)` | throw; `failAt` starts the message `chapter:line: ` and fills `file` and `line` |
 | `settingText`, `settingBool`, `settingInt`, `settingNumber`, `settingTexts` `(req, key, fallback)` | a typed setting, refusing a value of another type |
+| `settingTable(req, key)` | the keys of a table setting, refusing a value that is no table |
 | `hasSetting(req, key)`, `settingKeys(req)`, `checkSettings(req, known)` | whether a key is set; the plugin's keys; refuse an unknown one. Grimoire's `command` and `args` are allowed and never listed |
 | `reservedKeys()`, `pointerKey(key)` | Grimoire's own keys; a key escaped for a JSON pointer |
-| `fencesIn(content)` | every fenced code block as a `Fence`: `first`, `last`, `closed`, `mark`, `size`, `width`, `indent`, `info`, `body` |
-| `fencedLines(content)` | per line, whether it belongs to a fence: the lines a rewrite leaves alone |
+| `blocksIn(content)` | what every line is, as `Blocks`: `kinds` (`text`, `heading`, `fence`, `code`, `html`, `definition`, `rule`, or "" for a blank line), `starts` (the first line of its block, -1 for a blank one), `fences`, and `labels`, the link labels the chapter defines |
+| `blockEnd(blocks, first)`, `labelKey(label)` | the line after a block's last; a link label as `labels` holds it |
+| `fencesIn(content)` | every fenced code block as a `Fence`: `first`, `last`, `closed`, `mark`, `size`, `width`, `indent`, `info`, `body`, `lead`, `quoted` |
+| `fencedLines(content)` | per line, whether it is code, fenced or indented: the lines a rewrite leaves alone |
+| `codeSpans(text)`, `withoutCodeSpans(lines, blocks)`, `blanked(text)` | the inline code spans of a paragraph; a chapter's lines with every span overwritten by `~`, their length kept; one text overwritten |
 | `openerOf(line)`, `closes(line, open)`, `languageOf(info)`, `chomp(line)` | the pieces: CommonMark openers and closers, the info string's first word, a line without its `\r` |
 | `generatedName()`, `generatedLink(chapter, plugin, file)` | `_generated`; a chapter-relative link to a generated file |
 | `contentName(parts, digits)` | a hex name from the sha256 of the parts |
-| `runProgram(argv, input)`, `firstLine(text)`, `missingProgram(program, why, install, setting)`, `onPath(command)` | run a program without throwing, as a `Ran` whose `message` is its first error line; the message for one that is not installed |
+| `runProgram(argv, input)`, `runWithin(argv, input, seconds)`, `settingTimeout(req)`, `firstLine(text)`, `missingProgram(program, why, install, setting)`, `onPath(command)` | run a program as a `Ran` whose `message` is its first error line; past the deadline, 60 seconds or the one given, it is killed with its children and `"timeout"` thrown; the `timeoutSec` setting; the message for one that is not installed |
 | `pluginwork.work(jobs, worker, context, items)` | in `pluginwork.j`: call `worker(context, item)` for every item, up to `jobs` at a time; results in item order, and the first failure in item order thrown again |
 
-Fences follow CommonMark at the top level of a chapter: three or more backticks
-or tildes, up to three columns in, closed by at least as many of the same
-character with nothing after them, a shorter fence inside a longer one being
-content, and an unclosed fence running to the end. A fence inside a block quote
-is not seen.
+Fences follow CommonMark, in list items, block quotes, definitions and footnotes
+too: three or more backticks or tildes, up to three columns in, closed by at
+least as many of the same character with nothing after them, a shorter fence
+inside a longer one being content, and an unclosed fence running to the end of
+its container or the chapter. What replaces a fence starts with its `lead` (the
+marker of a list item the fence opens) on the first line and with its `indent` on
+the others. A fence in a block quote is `quoted`; the plugins here leave it as
+code.
 
 ### MathML
 
