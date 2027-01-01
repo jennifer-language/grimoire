@@ -53,6 +53,7 @@ import "markdown.j" as markdown;
 import "doctree.j" as doctree;
 import "@jennifer/plugins/pluginkit.j" as kit;
 import "../src/mathml.j" as mathml;
+import "../src/keycap.j" as keycap;
 
 def const MIMETYPE as string init "application/epub+zip";
 
@@ -422,7 +423,8 @@ func containerXml() {
 def const CSS as string init 'body { margin: 0 1em; line-height: 1.5; }
 h1, h2, h3, h4 { line-height: 1.25; }
 pre { white-space: pre-wrap; word-wrap: break-word; background: #f4f4f4; padding: 0.6em; }
-code { font-family: monospace; }
+code, kbd { font-family: monospace; }
+kbd { border: 1px solid #ccc; border-radius: 3px; padding: 0 0.3em; }
 blockquote { margin: 1em 0 1em 1em; padding-left: 0.8em; border-left: 3px solid #ccc; }
 table { border-collapse: collapse; }
 th, td { border: 1px solid #ccc; padding: 0.3em 0.5em; }
@@ -676,9 +678,11 @@ def struct Xhtml {
     mathml as bool
 };
 
-# headingText is a heading as its id is made from: without its maths, as the
-# site makes it, so a link to `page.md#heading` lands in both editions.
-func headingText(node as doctree.Node) {
+# headingText is a heading as its id is made from: without its maths and the tags
+# of a key cap, as the site makes it, so a link to `page.md#heading` lands in
+# both editions.
+func headingText(heading as doctree.Node) {
+    def node as doctree.Node init keycap.rewrite($heading, "text");
     if (not mathml.holds($node)) {
         return doctree.text($node);
     }
@@ -720,10 +724,12 @@ func chapterParts(md as string) {
         $kids[] = $heading;
     }
     $doc.children = $kids;
+    # Key caps go the way MathML does below: marked, rendered, put back.
+    $doc = keycap.rewrite($doc, "mark");
     if (not mathml.holds($doc)) {
-        return Xhtml{body: doctree.render("xhtml", $doc), mathml: false};
+        return Xhtml{body: keycap.unmarked(doctree.render("xhtml", $doc)), mathml: false};
     }
-    # MathML goes through and nothing else does. Each element is swapped for a
+    # MathML goes through and nothing else but key caps does. Each element is swapped for a
     # placeholder that renders as plain text, the chapter is rendered with all
     # other raw HTML escaped as before, and the elements, checked by
     # `mathml.accepted`, go back where their placeholders are.
@@ -732,7 +738,7 @@ func chapterParts(md as string) {
     for (def n in 0..len($marked.taken)) {
         $body = strings.replace($body, mathml.placeholder($n), $marked.taken[$n]);
     }
-    return Xhtml{body: $body, mathml: true};
+    return Xhtml{body: keycap.unmarked($body), mathml: true};
 }
 
 # --- building the book -----------------------------------------------

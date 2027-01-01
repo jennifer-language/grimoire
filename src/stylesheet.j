@@ -529,6 +529,17 @@ a:hover { color: var(--gr-accent-hover); }
     overflow-wrap: break-word;
 }
 
+.gr-content kbd {
+    font-family: var(--gr-font-mono);
+    font-size: 0.8em;
+    padding: 0.1em 0.45em;
+    border: 1px solid var(--gr-border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--gr-surface);
+    white-space: nowrap;
+}
+
 .gr-codeblock {
     position: relative;
     margin: 0 0 20px;

@@ -41,6 +41,7 @@ import "./theme.j" as theme;
 import "./summary.j" as summary;
 import "./util.j" as util;
 import "./mathml.j" as mathml;
+import "./keycap.j" as keycap;
 
 # How far the page-number footer sits from the bottom edge, in points. Inside the
 # 48-point page margin, so it never collides with the text block above it.
@@ -1246,8 +1247,13 @@ export func render(c as config.Config, entries as list of summary.Entry) as byte
 # printable is the parsed book with its maths made printable. The layout draws
 # text, not MathML, and drops raw HTML without a word, so each element becomes
 # the TeX source it carries, in monospace: a code span inline, and centred lines
-# for display maths. A book without maths is handed back untouched.
-func printable(doc as doctree.Node, opts as doctree.PdfOptions) {
+# for display maths. A key cap is a code span too, the nearest thing the layout
+# has. A book with neither is handed back untouched.
+func printable(book as doctree.Node, opts as doctree.PdfOptions) {
+    def doc as doctree.Node init $book;
+    if (keycap.holds($doc)) {
+        $doc = keycap.rewrite($doc, "codespan");
+    }
     if (not mathml.holds($doc)) {
         return $doc;
     }

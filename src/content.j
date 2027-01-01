@@ -17,8 +17,9 @@
  * `html.safeUrl`, so a hostile document cannot inject markup or a
  * `javascript:` href - in any casing, entity-encoded, or as a `data:` URL.
  * Inline HTML is covered by the same rule: the parser hands `a <b>bold</b> c`
- * back as `html_inline` tags and text, and the inline path escapes both. The one
- * exception is a MathML element, which `mathml.j` checks and lets through.
+ * back as `html_inline` tags and text, and the inline path escapes both. The two
+ * exceptions are a MathML element, which `mathml.j` checks and lets through, and
+ * a key cap, `<kbd>` without attributes around text, which `keycap.j` finds.
  *
  * A hand-written HTML **block** is the single exception, and the only thing
  * `rawHtml` controls. On, which is the default and what every comparable
@@ -52,6 +53,7 @@ import "@jennifer/themes/highlight.j" as highlight;
 import "./util.j" as util;
 import "./locale.j" as locale;
 import "./mathml.j" as mathml;
+import "./keycap.j" as keycap;
 
 /**
  * One heading of a page, as the contents list needs it.
@@ -129,10 +131,10 @@ func href(url as string) {
 # Jennifer string reallocates it, so a `$out = $out + piece` loop over a long
 # chapter is quadratic in the size of the output.
 #
-# An inline `<math>` element is the one piece of inline HTML that reaches the
-# page as markup: the parser hands it back as a run of tags and text, and
-# `mathml.runs` puts the run back together only when it is MathML and nothing
-# else. Every other tag is text, escaped like any other.
+# Two pieces of inline HTML reach the page as markup. An inline `<math>` element:
+# the parser hands it back as a run of tags and text, and `mathml.runs` puts the
+# run back together only when it is MathML and nothing else. And a key cap, whose
+# text is escaped here. Every other tag is text, escaped like any other.
 func renderInline(nodes as list of doctree.Node) {
     def out as list of string;
     def maths as list of mathml.Run init mathml.runs($nodes);
@@ -143,6 +145,12 @@ func renderInline(nodes as list of doctree.Node) {
             $out[] = $maths[$r].markup;
             $i = $maths[$r].last + 1;
             $r = $r + 1;
+            continue;
+        }
+        def capEnd as int init keycap.closing($nodes, $i);
+        if ($capEnd >= 0) {
+            $out[] = "<kbd>" + html.escape(keycap.label($nodes, $i, $capEnd)) + "</kbd>";
+            $i = $capEnd + 1;
             continue;
         }
         $out[] = renderSpan($nodes[$i]);
@@ -537,12 +545,17 @@ func indexText(n as doctree.Node) {
 # searchable is a block as the search index and the contents list read it: with
 # its maths taken out. An element's text is a run of single letters and
 # operators (`a b x 2`), which nobody searches for and no heading should be
-# listed as. A block without maths is handed back untouched.
+# listed as. A key cap is its key without the tags. A block with neither is
+# handed back untouched.
 func searchable(n as doctree.Node) {
-    if (not mathml.holds($n)) {
-        return $n;
+    def out as doctree.Node init $n;
+    if (keycap.holds($out)) {
+        $out = keycap.rewrite($out, "text");
     }
-    return mathml.rewrite($n, "drop", 0).node;
+    if (mathml.holds($out)) {
+        $out = mathml.rewrite($out, "drop", 0).node;
+    }
+    return $out;
 }
 
 func renderQuote(n as doctree.Node, highlighting as bool, rawHtml as bool) {

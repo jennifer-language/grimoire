@@ -30,6 +30,7 @@ src/
   agents.j          llms.txt and the JSON index, for a reader that is a program
   plugin.j          the plugin contract: load a module or run a program over the book
   mathml.j          MathML in a chapter, for the site, the EPUB, print and search
+  keycap.j          <kbd> in a chapter, for the same four
   pdfbook.j         the printable build
   serve.j           the local preview server
   util.j            slugs, paths, text helpers
@@ -161,7 +162,8 @@ calling out:
   which is why `rawHtml` is threaded through three functions rather than through
   the whole renderer. A MathML element, inline or a block, is the exception:
   `mathml.j` checks it (all MathML, nothing that runs or fetches) and it goes
-  through whatever `rawHtml` says.
+  through whatever `rawHtml` says. So is a key cap: `keycap.j` takes `<kbd>`
+  without attributes around plain text, and nothing else.
 - A **`page_break`** renders as nothing. It is a directive for the printable
   build, and has nothing to draw on a web page.
 

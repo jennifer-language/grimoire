@@ -1033,6 +1033,14 @@ func testMathsIsPrintedAsItsTex() {
     testing.assertTrue(len(pdf.render(doctree.renderPdfDoc($doc, $opts))) > 0);
 }
 
+# The layout has no HTML, so a key is set like code rather than lost.
+func testKeyCapsArePrintedAsCode() {
+    def opts as doctree.PdfOptions init options(book());
+    def doc as doctree.Node init printable(markdown.parse("Press <kbd>s</kbd> now.\n"), $opts);
+    testing.assertEqual($doc.children[0].children[1].kind, "codespan");
+    testing.assertEqual($doc.children[0].children[1].text, "s");
+}
+
 # A book without maths is handed to the layout exactly as it was parsed.
 func testABookWithoutMathsIsUntouched() {
     def doc as doctree.Node init markdown.parse("plain <b>html</b>\n\n<div>x</div>\n");

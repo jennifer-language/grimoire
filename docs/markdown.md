@@ -116,6 +116,21 @@ link. A class is styling, which is what the syntax is for; anything else a book
 needs it writes as an HTML block, where `[html] rawHtml` and the author's own
 judgement already apply.
 
+## Key caps
+
+A key is written as the HTML element for it, which GitHub draws too:
+
+```markdown
+Press <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+```
+
+Press <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+
+It is the one inline HTML element that is drawn, whatever
+[`html.rawHtml`](configuration.md#html) says: `<kbd>` in lower case, without
+attributes, around plain text. Anything else is shown as written. The printable
+book sets the key in the code font, and the search index has its name alone.
+
 ## Maths
 
 Maths is MathML: a `<math>` element in the MathML namespace, written by hand or by

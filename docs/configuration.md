@@ -309,7 +309,8 @@ such a block: the author is reaching past Markdown on purpose, in a file they
 control, the same way `[html] footer` reaches past it in `grimoire.toml`.
 
 It is also the **only** thing on a page that is not escaped, apart from
-[MathML](plugins.md#mathml), which is checked rather than trusted. Prose,
+[MathML](plugins.md#mathml), which is checked rather than trusted, and
+[key caps](markdown.md#key-caps). Prose,
 headings, code spans, code blocks and attribute values all go through the
 escaper, and every link target goes through a URL gate that removes a
 `javascript:` scheme in any casing, entity-encoded, and a `data:` URL with it.

@@ -89,6 +89,24 @@ func testInlineNestsSpans() {
     testing.assertEqual(inline("**`json.Value`**"), "<strong><code>json.Value</code></strong>");
 }
 
+# A key cap is drawn, its text escaped; any other inline HTML is not.
+func testKeyCaps() {
+    testing.assertEqual(
+        inline("Press <kbd>Ctrl</kbd>+<kbd>&lt;</kbd>"),
+        "Press <kbd>Ctrl</kbd>+<kbd>&lt;</kbd>");
+    testing.assertEqual(inline("`<kbd>s</kbd>`"), "<code>&lt;kbd&gt;s&lt;/kbd&gt;</code>");
+    testing.assertFalse(strings.contains(inline("<kbd onclick=\"x()\">s</kbd>"), "<kbd"));
+    testing.assertFalse(strings.contains(inline("<kbd><b>s</b></kbd>"), "<kbd>"));
+    def page as Rendered init render(
+        "# The <kbd>s</kbd> key\n\nPress <kbd>s</kbd>.\n",
+        false,
+        false);
+    testing.assertEqual($page.title, "The s key");
+    testing.assertEqual($page.headings[0].id, "the-s-key");
+    testing.assertContains($page.html, "<p>Press <kbd>s</kbd>.</p>");
+    testing.assertEqual($page.sections[0].text, "Press s.");
+}
+
 func testInlineEscapes() {
     testing.assertContains(inline("a < b"), "&lt;");
 }

@@ -419,3 +419,14 @@ func testAHeadingIdLeavesTheMathsOut() {
     def body as string init chapterXhtml("# Sum of " + MATH_INLINE + " terms\n");
     testing.assertContains($body, 'id="sum-of-terms"');
 }
+
+# A key cap is drawn as on the site, and the chapter stays well-formed.
+func testKeyCapsAreDrawn() {
+    def body as string init chapterXhtml(
+        "# The <kbd>s</kbd> key\n\n<kbd>&lt;</kbd> `<kbd>x</kbd>` <b>y</b>\n");
+    testing.assertContains($body, 'id="the-s-key"');
+    testing.assertContains(
+        $body,
+        "<kbd>&lt;</kbd> <code>&lt;kbd&gt;x&lt;/kbd&gt;</code> &lt;b&gt;");
+    testing.assertEqual(xml.tag(xml.decode(document("en", "Keys", $body))), "html");
+}
