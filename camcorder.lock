@@ -2,13 +2,13 @@
   "lockfileVersion": 1,
   "decks": {
     "@jennifer/plugins": {
-      "version": "0.1.0",
+      "version": "0.2.0",
       "url": "https://git.jennifer-lang.dev/jennifer-language/shared-plugins.git",
       "kind": "git",
-      "ref": "0.1.0",
-      "commit": "d8c8436f98e03f707d372e87a19c57333e7fc53b",
+      "ref": "0.2.0",
+      "commit": "c598dd246140933727f6a545f0d5708445aa94c1",
       "engines": {
-        "jennifer": "\u003e=0.30.0"
+        "jennifer": "\u003e=0.31.0"
       },
       "requires": {},
       "capabilities": [
@@ -16,11 +16,11 @@
       ]
     },
     "@jennifer/themes": {
-      "version": "0.2.2",
+      "version": "0.2.4",
       "url": "https://git.jennifer-lang.dev/jennifer-language/shared-themes.git",
       "kind": "git",
-      "ref": "0.2.2",
-      "commit": "78227566fd57636b1f60dca84623bf8387f5d594",
+      "ref": "0.2.4",
+      "commit": "14c980c6dcaf923f5c4f6bd34d45330f87c76910",
       "engines": {
         "jennifer": "\u003e=0.30.0"
       },
