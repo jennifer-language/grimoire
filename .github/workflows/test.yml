@@ -366,10 +366,11 @@ jobs:
             examples/figure/site/index.html
 
           build emoji
-          # The source is ASCII and the page is not: the shortcode is gone and
-          # the character is there.
-          if grep -q ':rocket:' examples/emoji/site/index.html; then exit 1; fi
-          grep -q "$(printf '\xf0\x9f\x9a\x80')" examples/emoji/site/index.html
+          # The source is ASCII and the page is not: the shortcode in the text
+          # is the character, the one in a code span stays as written.
+          grep -q "Ship it $(printf '\xf0\x9f\x9a\x80')" examples/emoji/site/index.html
+          grep -q '<code>:rocket:</code>' examples/emoji/site/index.html
+          if grep -q ':warning:' examples/emoji/site/index.html; then exit 1; fi
           # A colon is punctuation long before it is markup.
           grep -q '10:30' examples/emoji/site/quiet.html
           grep -q 'std::vector' examples/emoji/site/quiet.html
